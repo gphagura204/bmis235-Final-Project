@@ -15,10 +15,17 @@ function numOrNull(v) { const n = parseFloat(v); return isNaN(n) ? null : n; }
 /* =====================================================================
    LOG A WORKOUT
    ===================================================================== */
+function preferredGym() { return localStorage.getItem('liftlog.gym') || lastGymUsed(); }
+function gymSwitch(sel) {
+  return '<div class="seg" role="group" aria-label="Gym">' + GYMS.map(g =>
+    '<button type="button" data-gym="' + g + '" aria-pressed="' + (g === sel) + '">' + g + '</button>').join('') + '</div>';
+}
+
 function initLog() {
   const root = document.getElementById('logApp');
   let draft = loadDraft();
   let flash = '';
+  let startGym = preferredGym();
 
   const params = new URLSearchParams(location.search);
   const editId = params.get('edit');
@@ -44,6 +51,16 @@ function initLog() {
     };
   }
   function blankSet() { return { weight: '', reps: '', rir: '', perDB: false, note: '', repsText: '' }; }
+  function isDone(s) { return s.weight !== '' && s.reps !== ''; }
+  function otherGym(g) { return g === 'Regular' ? 'College' : 'Regular'; }
+
+  /* last time at this gym; if never done here, the other gym's numbers for reference only */
+  function history_(name) {
+    if (!name.trim()) return { last: null, ref: null };
+    const last = lastPerformance(data, name, draft.gym, draft.date, draft.id);
+    const ref = last || lastPerformance(data, name, otherGym(draft.gym), draft.date, draft.id);
+    return { last, ref };
+  }
 
   function startDraft(type, date, gym) {
     const tpl = type ? lastOfType(data, type, gym) : null;
@@ -56,6 +73,7 @@ function initLog() {
     };
     saveDraft(draft);
     render();
+    window.scrollTo(0, 0);
   }
 
   /* draft -> saved workout shape (only sets with a number in them) */
@@ -81,89 +99,108 @@ function initLog() {
   }
 
   function startHTML() {
-    const gym = lastGymUsed();
     const buttons = DAY_TYPES.map(t => {
-      const last = lastOfType(data, t, gym);
-      const sub = last ? 'Last: ' + fmtDate(last.date) + ' · ' + last.exercises.length + ' exercises' : 'No history yet';
+      const last = lastOfType(data, t, startGym);
+      const sub = last ? 'Last: ' + fmtDate(last.date) + (last.gym !== startGym ? ' (' + last.gym + ')' : '') + ' · ' + last.exercises.length + ' exercises' : 'No history yet';
       return '<button class="daybtn" data-act="start" data-type="' + t + '">' + t + ' day<small>' + esc(sub) + '</small></button>';
     }).join('');
     const recent = sortedWorkouts(data).slice(0, 5).map(w =>
-      '<li><a href="calendar.html?date=' + w.date + '">' + fmtDate(w.date) + '</a>: ' + esc(dayInfo(data, w).label) + ' <span class="dgym">(' + w.gym + ')</span></li>'
+      '<li><a href="calendar.html?date=' + w.date + '">' + fmtDate(w.date) + '</a> · ' + esc(dayInfo(data, w).label) +
+      (w.gym === 'College' ? ' <span class="gympill">College</span>' : '') + '</li>'
     ).join('');
     return flash +
       '<section class="block"><h2>Start a workout</h2>' +
-      '<p class="lead">Pick a day and your exercises load from the last time you did it, with those numbers next to every set.</p>' +
+      '<p class="lead">Pick a day. Your exercises load from last time, with those numbers next to every set.</p>' +
       '<div class="row">' +
       '<label class="field">Date <input type="date" id="startDate" value="' + todayISO() + '"></label>' +
-      '<label class="field">Gym <select id="startGym">' + gymOptions(gym) + '</select></label>' +
+      '<div class="field">Gym ' + gymSwitch(startGym) + '</div>' +
       '</div>' +
       '<div class="daybtns">' + buttons +
-      '<button class="daybtn" data-act="start" data-type="">Empty workout<small>Start from nothing</small></button></div>' +
+      '<button class="daybtn plain" data-act="start" data-type="">Empty workout<small>Start from nothing</small></button></div>' +
       (data.workouts.length ? '' : '<p class="msg" style="background:var(--warn-bg);color:#7a5a14">No history yet. <a href="import.html">Import your notes</a> first so "last time" numbers show up.</p>') +
       '</section>' +
-      (recent ? '<section class="block"><h2>Recent</h2><ul class="worklist">' + recent + '</ul></section>' : '');
+      (recent ? '<section class="block"><h2>Recent</h2><ul class="recent">' + recent + '</ul></section>' : '');
+  }
+
+  function counts() {
+    let done = 0, total = 0;
+    draft.exercises.forEach(ex => ex.sets.forEach(s => { total++; if (isDone(s)) done++; }));
+    return { done, total };
   }
 
   function editorHTML() {
     const info = dayInfo(data, draftToWorkout(draft));
-    const typeOpts = ['<option value="">Auto (from exercises)</option>'].concat(DAY_TYPES.map(t => '<option value="' + t + '"' + (draft.type === t ? ' selected' : '') + '>' + t + ' day</option>')).join('');
+    const typeOpts = ['<option value="">Auto</option>'].concat(DAY_TYPES.map(t => '<option value="' + t + '"' + (draft.type === t ? ' selected' : '') + '>' + t + ' day</option>')).join('');
     const cards = draft.exercises.map((ex, i) => exCardHTML(ex, i)).join('');
     const names = allExerciseNames(data).map(n => '<option value="' + esc(n) + '">').join('');
-    return '<section class="block">' +
-      '<div class="wo-head"><div><h2 style="margin:0 0 6px">' + (draft.id ? 'Editing workout' : 'Today\'s workout') + '</h2>' +
-      '<span class="labelpill" id="labelPill">' + esc(info.label || 'Empty') + '</span> <span class="dgym">shows on the calendar as this</span></div>' +
+    const c = counts();
+    return '<section class="block editor">' +
+      '<div class="wo-head"><h2 style="margin:0">' + (draft.id ? 'Editing workout' : 'Today\'s workout') + '</h2>' +
       '<div class="row">' +
       '<label class="field">Date <input type="date" data-d="date" value="' + draft.date + '"></label>' +
-      '<label class="field">Gym <select data-d="gym">' + gymOptions(draft.gym) + '</select></label>' +
       '<label class="field">Day <select data-d="type">' + typeOpts + '</select></label>' +
+      '<div class="field">Gym ' + gymSwitch(draft.gym) + '</div>' +
       '</div></div>' +
+      '<p class="hint">Tap last time\'s numbers to copy them in. Press Enter to jump to the next box.</p>' +
       '<datalist id="exNames">' + names + '</datalist>' +
       (cards || '<p class="lead" style="margin-top:16px">No exercises yet. Add one below.</p>') +
-      '<div class="actions"><input list="exNames" id="newExName" placeholder="Exercise name" style="padding:8px 10px;border:1px solid var(--line);border-radius:8px;min-width:240px">' +
-      '<button class="btn ghost" data-act="add-ex">+ Add exercise</button></div>' +
-      '<div class="actions" style="margin-top:20px;border-top:1px solid var(--line);padding-top:16px">' +
+      '<div class="addex"><input list="exNames" id="newExName" placeholder="Add an exercise…" aria-label="Exercise name">' +
+      '<button class="btn ghost" data-act="add-ex">+ Add</button></div>' +
+      '<div class="savebar">' +
+      '<span class="labelpill" id="labelPill">' + esc(info.label || 'Empty') + '</span>' +
+      '<span class="savecount" id="saveCount">' + c.done + ' of ' + c.total + ' sets done</span>' +
+      '<span class="spacer"></span>' +
+      '<button class="btn ghost small" data-act="discard">' + (draft.id ? 'Cancel' : 'Discard') + '</button>' +
       '<button class="btn" data-act="save">Save workout</button>' +
-      '<button class="btn danger" data-act="discard">' + (draft.id ? 'Cancel edit' : 'Discard') + '</button>' +
-      '<span class="dgym">Your progress saves as you type, so you can leave and come back.</span></div>' +
+      '</div>' +
       '<div id="saveMsg"></div>' +
       '</section>';
   }
 
   function exCardHTML(ex, i) {
     const g = muscleOf(data, ex.name || 'x');
-    const last = ex.name.trim() ? lastPerformance(data, ex.name, draft.gym, draft.date, draft.id) : null;
-    let lastLine;
-    if (last) {
-      lastLine = 'Last time at ' + draft.gym + ' gym · ' + fmtDate(last.workout.date) + ': ' + realSets(last.ex).map(setText).map(esc).join(', ');
-    } else if (ex.name.trim()) {
-      const other = lastPerformance(data, ex.name, draft.gym === 'Regular' ? 'College' : 'Regular', draft.date, draft.id);
-      lastLine = 'No history at ' + draft.gym + ' gym yet' + (other ? ' (done at ' + other.workout.gym + ' gym on ' + fmtDate(other.workout.date) + ', different machines)' : '') + '.';
-    } else lastLine = '';
-    const lastSets = last ? realSets(last.ex) : [];
+    const h = history_(ex.name);
+    const isRef = !h.last && h.ref;
+    let lastLine = '';
+    if (h.last) lastLine = 'Last time' + (draft.gym === 'College' ? ' at College' : '') + ': ' + fmtDate(h.last.workout.date);
+    else if (isRef) lastLine = 'First time at ' + draft.gym + '. Showing ' + h.ref.workout.gym + ' numbers from ' + fmtDate(h.ref.workout.date) + ' for reference (different machines).';
+    else if (ex.name.trim()) lastLine = 'First time doing this. Nothing to compare yet.';
+    const refSets = h.ref ? realSets(h.ref.ex) : [];
     const rows = ex.sets.map((s, j) => {
-      const ls = lastSets[j];
-      const cmp = compareSet(s.weight, s.reps, ls);
-      return '<tr data-set="' + j + '"><td><b>' + (j + 1) + '</b></td>' +
-        '<td class="lastcell">' + (ls ? esc(setText(ls)) : '—') + '</td>' +
-        '<td><input type="number" inputmode="decimal" step="0.5" data-f="weight" value="' + esc(s.weight) + '" placeholder="' + (ls && ls.weight != null ? fmtNum(ls.weight) : 'lb') + '" aria-label="Set ' + (j + 1) + ' weight">' + (s.perDB ? ' <span class="dgym">each</span>' : '') + '</td>' +
-        '<td><input type="number" inputmode="numeric" data-f="reps" value="' + esc(s.reps) + '" placeholder="' + (ls && ls.reps != null ? ls.reps : 'reps') + '" aria-label="Set ' + (j + 1) + ' reps"></td>' +
-        '<td><input class="rir" data-f="rir" value="' + esc(s.rir) + '" placeholder="' + esc(ls && ls.rir ? ls.rir : 'RIR') + '" aria-label="Set ' + (j + 1) + ' reps in reserve"></td>' +
+      const ls = refSets[j];
+      const cmp = isRef ? null : compareSet(s.weight, s.reps, ls);
+      return '<tr data-set="' + j + '"' + (isDone(s) ? ' class="done"' : '') + '><td class="setno">' + (j + 1) + '</td>' +
+        '<td>' + (ls ? '<button type="button" class="usebtn' + (isRef ? ' ref' : '') + '" data-act="use" title="Copy these numbers">' + esc(setText(ls)) + '</button>' : '<span class="dim">—</span>') +
+        '<div class="cmp cmp-m">' + (cmp ? '<span class="badge ' + cmp.cls + '">' + cmp.text + '</span>' : '') + '</div></td>' +
+        '<td><input type="number" inputmode="decimal" step="0.5" data-f="weight" value="' + esc(s.weight) + '" placeholder="lb" aria-label="Set ' + (j + 1) + ' weight"></td>' +
+        '<td><input type="number" inputmode="numeric" data-f="reps" value="' + esc(s.reps) + '" placeholder="reps" aria-label="Set ' + (j + 1) + ' reps"></td>' +
+        '<td><input class="rir" data-f="rir" value="' + esc(s.rir) + '" placeholder="RIR" aria-label="Set ' + (j + 1) + ' reps in reserve"></td>' +
         '<td class="cmp">' + (cmp ? '<span class="badge ' + cmp.cls + '">' + cmp.text + '</span>' : '') + '</td>' +
-        '<td><button class="iconbtn" data-act="del-set" aria-label="Delete set ' + (j + 1) + '">✕</button></td></tr>';
+        '<td><button class="iconbtn quiet" data-act="del-set" aria-label="Delete set ' + (j + 1) + '">✕</button></td></tr>';
     }).join('');
     return '<div class="excard" data-ex="' + i + '">' +
       '<div class="excard-head"><input class="exname" list="exNames" value="' + esc(ex.name) + '" aria-label="Exercise name">' + groupTag(g) +
-      '<button class="iconbtn" data-act="up" aria-label="Move up">↑</button><button class="iconbtn" data-act="down" aria-label="Move down">↓</button>' +
-      '<button class="iconbtn" data-act="del-ex" aria-label="Remove exercise">✕</button></div>' +
-      (lastLine ? '<p class="lastline">' + lastLine + '</p>' : '') +
-      '<table class="sets"><thead><tr><th>Set</th><th>Last time</th><th>Weight (lb)</th><th>Reps</th><th>RIR</th><th>Change</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>' +
-      '<div class="actions" style="margin-top:6px"><button class="btn ghost small" data-act="add-set">+ Add set</button></div>' +
+      '<span class="exbtns"><button class="iconbtn quiet" data-act="up" aria-label="Move up">↑</button><button class="iconbtn quiet" data-act="down" aria-label="Move down">↓</button>' +
+      '<button class="iconbtn quiet" data-act="del-ex" aria-label="Remove exercise">✕</button></span></div>' +
+      (lastLine ? '<p class="lastline">' + esc(lastLine) + '</p>' : '') +
+      '<table class="sets"><thead><tr><th>Set</th><th>Last time</th><th>Weight</th><th>Reps</th><th>RIR</th><th></th><th></th></tr></thead><tbody>' + rows + '</tbody></table>' +
+      '<button class="linkbtn" data-act="add-set">+ Add set</button>' +
       '</div>';
   }
 
-  function updateLabel() {
+  function refreshRow(i, j) {
+    const ex = draft.exercises[i], s = ex.sets[j];
+    const tr = root.querySelector('[data-ex="' + i + '"] tr[data-set="' + j + '"]');
+    if (!tr) return;
+    const h = history_(ex.name);
+    const cmp = h.last ? compareSet(s.weight, s.reps, realSets(h.last.ex)[j]) : null;
+    tr.querySelectorAll('.cmp').forEach(el => { el.innerHTML = cmp ? '<span class="badge ' + cmp.cls + '">' + cmp.text + '</span>' : ''; });
+    tr.classList.toggle('done', isDone(s));
     const pill = document.getElementById('labelPill');
     if (pill) pill.textContent = dayInfo(data, draftToWorkout(draft)).label || 'Empty';
+    const c = counts();
+    const sc = document.getElementById('saveCount');
+    if (sc) sc.textContent = c.done + ' of ' + c.total + ' sets done';
   }
 
   root.addEventListener('input', e => {
@@ -171,21 +208,25 @@ function initLog() {
     const t = e.target;
     const card = t.closest('[data-ex]');
     if (t.dataset.f && card) {
-      const ex = draft.exercises[+card.dataset.ex];
-      const j = +t.closest('[data-set]').dataset.set;
-      ex.sets[j][t.dataset.f] = t.value;
+      const i = +card.dataset.ex, j = +t.closest('[data-set]').dataset.set;
+      draft.exercises[i].sets[j][t.dataset.f] = t.value;
       saveDraft(draft);
-      if (t.dataset.f !== 'rir') {
-        const last = lastPerformance(data, ex.name, draft.gym, draft.date, draft.id);
-        const ls = last ? realSets(last.ex)[j] : null;
-        const cmp = compareSet(ex.sets[j].weight, ex.sets[j].reps, ls);
-        t.closest('tr').querySelector('.cmp').innerHTML = cmp ? '<span class="badge ' + cmp.cls + '">' + cmp.text + '</span>' : '';
-      }
-      updateLabel();
+      refreshRow(i, j);
     } else if (t.classList.contains('exname') && card) {
       draft.exercises[+card.dataset.ex].name = t.value;
       saveDraft(draft);
     }
+  });
+
+  /* Enter jumps to the next box */
+  root.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    if (e.target.id === 'newExName') { e.preventDefault(); root.querySelector('[data-act="add-ex"]').click(); return; }
+    if (!e.target.dataset.f) return;
+    e.preventDefault();
+    const inputs = [...root.querySelectorAll('input[data-f]')];
+    const next = inputs[inputs.indexOf(e.target) + 1];
+    if (next) next.focus(); else e.target.blur();
   });
 
   root.addEventListener('change', e => {
@@ -196,6 +237,13 @@ function initLog() {
   });
 
   root.addEventListener('click', e => {
+    const gymBtn = e.target.closest('[data-gym]');
+    if (gymBtn) {
+      localStorage.setItem('liftlog.gym', gymBtn.dataset.gym);
+      if (draft) { draft.gym = gymBtn.dataset.gym; saveDraft(draft); } else startGym = gymBtn.dataset.gym;
+      render();
+      return;
+    }
     const b = e.target.closest('[data-act]');
     if (!b) return;
     const act = b.dataset.act;
@@ -203,10 +251,26 @@ function initLog() {
     const i = card ? +card.dataset.ex : -1;
     if (act === 'start') {
       flash = '';
-      startDraft(b.dataset.type, document.getElementById('startDate').value || todayISO(), document.getElementById('startGym').value);
+      startDraft(b.dataset.type, document.getElementById('startDate').value || todayISO(), startGym);
       return;
     }
     if (!draft) return;
+    if (act === 'use') {
+      const j = +b.closest('[data-set]').dataset.set;
+      const ls = realSets(history_(draft.exercises[i].name).ref.ex)[j];
+      const s = draft.exercises[i].sets[j];
+      if (ls.weight != null) s.weight = String(ls.weight);
+      if (ls.reps != null) s.reps = String(ls.reps);
+      s.perDB = !!ls.perDB;
+      const tr = b.closest('tr');
+      tr.querySelector('[data-f="weight"]').value = s.weight;
+      tr.querySelector('[data-f="reps"]').value = s.reps;
+      saveDraft(draft);
+      refreshRow(i, j);
+      const repsBox = tr.querySelector('[data-f="reps"]');
+      repsBox.focus(); repsBox.select();
+      return;
+    }
     if (act === 'add-set') {
       const sets = draft.exercises[i].sets;
       const prev = sets[sets.length - 1];
@@ -225,9 +289,9 @@ function initLog() {
       const name = input.value.trim();
       if (!name) { input.focus(); return; }
       const c = canon(data, name);
-      const last = lastPerformance(data, c, draft.gym, draft.date, draft.id);
-      const n = last ? realSets(last.ex).length : 2;
-      draft.exercises.push({ name: c, sets: Array.from({ length: n }, () => Object.assign(blankSet(), { perDB: !!(last && realSets(last.ex)[0].perDB) })) });
+      const ref = lastPerformance(data, c, draft.gym, draft.date, draft.id) || lastPerformance(data, c, otherGym(draft.gym), draft.date, draft.id);
+      const n = ref ? realSets(ref.ex).length : 2;
+      draft.exercises.push({ name: c, sets: Array.from({ length: n }, () => Object.assign(blankSet(), { perDB: !!(ref && realSets(ref.ex)[0].perDB) })) });
     } else if (act === 'save') {
       const w = draftToWorkout(draft);
       if (!w.exercises.length) {
@@ -235,11 +299,19 @@ function initLog() {
         return;
       }
       w.exercises.forEach(ex => registerName(data, ex.name));
+      let beat = 0;
+      w.exercises.forEach(ex => {
+        const last = lastPerformance(data, ex.name, w.gym, w.date, w.id);
+        if (!last) return;
+        ex.sets.forEach((s, j) => { const c = compareSet(s.weight, s.reps, realSets(last.ex)[j]); if (c && c.cls === 'up') beat++; });
+      });
       const idx = data.workouts.findIndex(x => x.id === w.id);
       if (idx >= 0) { w.note = data.workouts[idx].note || ''; data.workouts[idx] = w; } else data.workouts.push(w);
       saveData(data);
       draft = null; saveDraft(null);
-      flash = msgHTML('Saved: <b>' + esc(dayInfo(data, w).label) + '</b> on ' + fmtDate(w.date) + '. <a href="calendar.html?date=' + w.date + '">See it on the calendar →</a>');
+      flash = msgHTML('Saved: <b>' + esc(dayInfo(data, w).label) + '</b> on ' + fmtDate(w.date) + '.' +
+        (beat ? ' You beat last time on ' + beat + ' set' + (beat > 1 ? 's' : '') + '. 💪' : '') +
+        ' <a href="calendar.html?date=' + w.date + '">See it on the calendar →</a>');
       render();
       window.scrollTo(0, 0);
       return;
@@ -249,6 +321,11 @@ function initLog() {
     }
     saveDraft(draft);
     render();
+    if (act === 'add-ex') {
+      const cardsEls = root.querySelectorAll('.excard');
+      const lastCard = cardsEls[cardsEls.length - 1];
+      if (lastCard) { lastCard.scrollIntoView({ block: 'center' }); lastCard.querySelector('input[data-f]').focus(); }
+    }
   });
 
   render();
@@ -306,9 +383,9 @@ function initCalendar() {
       const cls = 'daycell' + (iso === today ? ' today' : '') + (iso === selected ? ' selected' : '');
       if (list) {
         const labels = list.map(w => dayInfo(data, w).label).join(' · ');
-        const gyms = [...new Set(list.map(w => w.gym))].join(', ');
+        const college = list.some(w => w.gym === 'College');
         html += '<button class="' + cls + ' has" data-date="' + iso + '" aria-label="' + fmtDate(iso) + ': ' + esc(labels) + '"><span class="dnum">' + d + '</span>' +
-          swatchHTML(combinedCounts(list)) + '<span class="dlabel">' + esc(labels) + '</span><span class="dgym">' + esc(gyms) + '</span></button>';
+          swatchHTML(combinedCounts(list)) + '<span class="dlabel">' + esc(labels) + '</span>' + (college ? '<span class="gympill">College</span>' : '') + '</button>';
       } else html += '<div class="' + cls + '"><span class="dnum">' + d + '</span></div>';
     }
     grid.innerHTML = html;
@@ -342,7 +419,7 @@ function initCalendar() {
         (ex.warmup ? ' <span class="dgym">(' + esc(ex.warmup) + ')</span>' : '') +
         '<div class="setline">' + realSets(ex).map(setText).map(esc).join(' &nbsp;|&nbsp; ') + '</div></li>').join('');
       return '<div style="margin-bottom:18px"><h3>' + esc(info.label) + '</h3>' +
-        '<div class="dgym" style="font-size:14px">' + fmtDate(w.date, true) + ' · ' + w.gym + ' gym' + (w.note ? ' · note: ' + esc(w.note) : '') + '</div>' +
+        '<div class="dgym" style="font-size:14px">' + fmtDate(w.date, true) + (w.gym === 'College' ? ' · <span class="gympill">College</span>' : '') + (w.note ? ' · note: ' + esc(w.note) : '') + '</div>' +
         '<ul class="exlist">' + exs + '</ul>' +
         '<div class="actions"><a class="btn small" href="log.html?edit=' + w.id + '">Edit</a>' +
         '<button class="btn danger small" data-del="' + w.id + '">Delete</button></div></div>';
