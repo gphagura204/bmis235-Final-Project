@@ -1,6 +1,6 @@
 # Final Project: Lift Log
 **By:** Nihal (gphagura) · BMIS 235 · Final Project
-**Live site:** https://bmis235-final-project.gphagura.workers.dev/
+**Live site:** https://bmis235-final-project.gphagura.workers.dev/ (backup: https://gphagura204.github.io/bmis235-Final-Project/)
 
 A workout log built to replace logging lifts in the notes app. No account, nothing to pay, and old notes can be pasted in so the history comes along. The problem statement and the "Did it work?" section are on the home page, in my own words.
 
