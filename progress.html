@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<!--
+  Author: Nihal
+  GU username: gphagura
+  Course: BMIS 235 - Final Project
+  Lift Log: a workout log that replaces my notes app.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="author" content="Nihal">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0e13">
+<title>Progress · Lift Log</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+</head>
+<body data-page="progress">
+
+<header class="top">
+  <div class="wrap">
+    <p class="kicker">BMIS 235 · Final Project</p>
+    <h1><a href="index.html" class="brand"><span class="mark" aria-hidden="true"></span>Lift Log</a></h1>
+    <nav class="menu" aria-label="Site menu">
+      <a href="index.html">Home</a>
+      <a href="log.html">Log a Workout</a>
+      <a href="calendar.html">Calendar</a>
+      <a href="progress.html" aria-current="page">Progress</a>
+      <a href="import.html">Import &amp; Exercises</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="block">
+    <h2>Your lifts</h2>
+    <p class="lead">Your best set last time, and how your estimated max has moved since you started logging it. Click any lift to chart it.</p>
+    <div class="lifttiles" id="tiles"></div>
+  </section>
+  <section class="block" id="chartBlock">
+    <div class="row filters" id="filters"></div>
+    <div id="chartHead"></div>
+    <div class="chart" id="chart"></div>
+    <h3 class="tabletitle">Every session</h3>
+    <div id="sessTable"></div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">Built by Nihal · BMIS 235 Final Project · Your workouts are saved only in this browser.</div>
+</footer>
+
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -337,7 +337,6 @@ function initLog() {
 function initCalendar() {
   const grid = document.getElementById('calGrid');
   const detail = document.getElementById('dayDetail');
-  let mode = localStorage.getItem('liftlog.calmode') || 'split';
   const now = new Date();
   let y = now.getFullYear(), m = now.getMonth();
   const params = new URLSearchParams(location.search);
@@ -361,16 +360,18 @@ function initCalendar() {
     list.forEach(w => { const wc = dayInfo(data, w).counts; for (const g in c) c[g] += wc[g]; });
     return c;
   }
-  function swatchHTML(counts) {
-    if (mode === 'blend') return '<div class="swatch"><i style="width:100%;background:' + blendColor(counts) + '"></i></div>';
-    return '<div class="swatch">' + splitSegments(counts).map(s => '<i style="width:' + (s.share * 100).toFixed(1) + '%;background:' + GROUPS[s.group].color + '" title="' + GROUPS[s.group].label + '"></i>').join('') + '</div>';
+  /* full breakdown bar + key, shown when a day is clicked */
+  function breakdownHTML(counts) {
+    const total = GROUP_ORDER.reduce((n, g) => n + counts[g], 0) || 1;
+    const segs = splitSegments(counts);
+    return '<div class="breakdown"><div class="bdbar">' + segs.map(s => '<i style="flex:' + s.share + ';background:' + GROUPS[s.group].color + '"></i>').join('') + '</div>' +
+      '<div class="bdkey">' + segs.map(s => '<span><i style="background:' + GROUPS[s.group].color + '"></i>' + GROUPS[s.group].label +
+        ' <b>' + counts[s.group] + ' sets</b> <em>' + Math.round(counts[s.group] / total * 100) + '%</em></span>').join('') + '</div></div>';
   }
 
   function render() {
     const map = byDate();
     document.getElementById('monthTitle').textContent = MONTH_NAMES[m] + ' ' + y;
-    document.getElementById('modeSplit').setAttribute('aria-pressed', mode === 'split');
-    document.getElementById('modeBlend').setAttribute('aria-pressed', mode === 'blend');
 
     const first = new Date(y, m, 1).getDay();
     const days = new Date(y, m + 1, 0).getDate();
@@ -384,8 +385,9 @@ function initCalendar() {
       if (list) {
         const labels = list.map(w => dayInfo(data, w).label).join(' · ');
         const college = list.some(w => w.gym === 'College');
-        html += '<button class="' + cls + ' has" data-date="' + iso + '" aria-label="' + fmtDate(iso) + ': ' + esc(labels) + '"><span class="dnum">' + d + '</span>' +
-          swatchHTML(combinedCounts(list)) + '<span class="dlabel">' + esc(labels) + '</span>' + (college ? '<span class="gympill">College</span>' : '') + '</button>';
+        const color = blendColor(combinedCounts(list));
+        html += '<button class="' + cls + ' has" style="--c:' + color + '" data-date="' + iso + '" aria-label="' + fmtDate(iso) + ': ' + esc(labels) + '"><span class="dnum">' + d + '</span>' +
+          '<span class="dayfill"></span><span class="dlabel">' + esc(labels) + '</span>' + (college ? '<span class="gympill">College</span>' : '') + '</button>';
       } else html += '<div class="' + cls + '"><span class="dnum">' + d + '</span></div>';
     }
     grid.innerHTML = html;
@@ -401,8 +403,10 @@ function initCalendar() {
       '<div class="stat"><b>' + (monthDays / weeksInMonth).toFixed(1) + '</b><span>per week in ' + MONTH_NAMES[m] + '</span></div>' +
       '<div class="stat"><b>' + lastWeek + '</b><span>in the last 7 days</span></div>' +
       '<div class="stat"><b>' + data.workouts.length + '</b><span>workouts logged in total</span></div>';
-    document.getElementById('legend').innerHTML = GROUP_ORDER.filter(g => g !== 'other').map(g => '<span><i style="background:' + GROUPS[g].color + '"></i>' + GROUPS[g].label + '</span>').join('') +
-      '<span class="dgym">' + (mode === 'split' ? 'Each square is split by how many sets went to each muscle group.' : 'Each square is one color mixed from the muscle groups trained.') + '</span>';
+    const z = { chest: 0, back: 0, legs: 0, shoulders: 0, arms: 0, other: 0 };
+    const key = [['Chest', { chest: 1 }], ['Back', { back: 1 }], ['Legs', { legs: 1 }], ['Chest + Back', { chest: 1, back: 1 }], ['Chest + Legs', { chest: 1, legs: 1 }], ['Back + Legs', { back: 1, legs: 1 }]];
+    document.getElementById('legend').innerHTML = key.map(([n, c]) => '<span><i style="background:' + blendColor(Object.assign({}, z, c)) + '"></i>' + n + '</span>').join('') +
+      '<span class="dgym">Each day is one color mixed from what you trained, weighted by sets. Click a day for the full breakdown.</span>';
     renderDetail();
   }
 
@@ -418,8 +422,9 @@ function initCalendar() {
       const exs = w.exercises.map(ex => '<li>' + groupTag(muscleOf(data, ex.name)) + ' <b>' + esc(canon(data, ex.name)) + '</b>' +
         (ex.warmup ? ' <span class="dgym">(' + esc(ex.warmup) + ')</span>' : '') +
         '<div class="setline">' + realSets(ex).map(setText).map(esc).join(' &nbsp;|&nbsp; ') + '</div></li>').join('');
-      return '<div style="margin-bottom:18px"><h3>' + esc(info.label) + '</h3>' +
+      return '<div style="margin-bottom:18px"><h3><span class="daydot" style="background:' + blendColor(info.counts) + '"></span>' + esc(info.label) + '</h3>' +
         '<div class="dgym" style="font-size:14px">' + fmtDate(w.date, true) + (w.gym === 'College' ? ' · <span class="gympill">College</span>' : '') + (w.note ? ' · note: ' + esc(w.note) : '') + '</div>' +
+        breakdownHTML(info.counts) +
         '<ul class="exlist">' + exs + '</ul>' +
         '<div class="actions"><a class="btn small" href="log.html?edit=' + w.id + '">Edit</a>' +
         '<button class="btn danger small" data-del="' + w.id + '">Delete</button></div></div>';
@@ -442,9 +447,284 @@ function initCalendar() {
   });
   document.getElementById('prevMonth').onclick = () => { m--; if (m < 0) { m = 11; y--; } render(); };
   document.getElementById('nextMonth').onclick = () => { m++; if (m > 11) { m = 0; y++; } render(); };
-  document.getElementById('modeSplit').onclick = () => { mode = 'split'; localStorage.setItem('liftlog.calmode', mode); render(); };
-  document.getElementById('modeBlend').onclick = () => { mode = 'blend'; localStorage.setItem('liftlog.calmode', mode); render(); };
   render();
+}
+
+/* =====================================================================
+   PROGRESS (graphs)
+   ===================================================================== */
+const METRICS = {
+  heaviest: { label: 'Heaviest weight', unit: 'lb', desc: 'The heaviest weight you used that day.' },
+  e1rm: { label: 'Estimated max', unit: 'lb', desc: 'Your estimated 1-rep max from your best set (weight × (1 + reps ÷ 30)). It rises when you add weight or reps.' },
+  volume: { label: 'Total volume', unit: 'lb', desc: 'Weight × reps, added up across every set that day.' }
+};
+const SVGNS = 'http://www.w3.org/2000/svg';
+function svgEl(tag, attrs, parent) {
+  const el = document.createElementNS(SVGNS, tag);
+  for (const k in attrs) el.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(el);
+  return el;
+}
+function niceTicks(min, max, count) {
+  if (min === max) { min -= 5; max += 5; }
+  const span = max - min, raw = span / count;
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 5, 10].map(m => m * mag).find(s => s >= raw);
+  const lo = Math.floor(min / step) * step, hi = Math.ceil(max / step) * step;
+  const ticks = [];
+  for (let v = lo; v <= hi + step / 2; v += step) ticks.push(Math.round(v * 100) / 100);
+  return ticks;
+}
+function fmtVal(v) { return Math.round(v).toLocaleString('en-US'); }
+function dayNum(iso) { const [y, m, d] = iso.split('-').map(Number); return Date.UTC(y, m - 1, d) / 864e5; }
+
+/* Tiny trend line for a tile: gray line, latest point in the accent color. */
+function sparkline(values) {
+  const w = 96, h = 30, p = 5;
+  const svg = svgEl('svg', { viewBox: '0 0 ' + w + ' ' + h, width: w, height: h, 'aria-hidden': 'true', class: 'spark' });
+  if (values.length < 2) return svg;
+  const min = Math.min(...values), max = Math.max(...values), span = max - min || 1;
+  const pts = values.map((v, i) => [p + i * (w - 2 * p) / (values.length - 1), h - p - (v - min) / span * (h - 2 * p)]);
+  svgEl('polyline', { points: pts.map(q => q.join(',')).join(' '), fill: 'none', stroke: '#5d6676', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, svg);
+  const last = pts[pts.length - 1];
+  svgEl('circle', { cx: last[0], cy: last[1], r: 4, fill: 'var(--accent)', stroke: 'var(--surface-2)', 'stroke-width': 2 }, svg);
+  return svg;
+}
+
+function initProgress() {
+  const tilesEl = document.getElementById('tiles');
+  const filtersEl = document.getElementById('filters');
+  const headEl = document.getElementById('chartHead');
+  const chartEl = document.getElementById('chart');
+  const tableEl = document.getElementById('sessTable');
+
+  /* every exercise with its sessions per gym */
+  const lifts = allExerciseNames(data).map(name => {
+    const gyms = {};
+    GYMS.forEach(g => { const s = sessionsFor(data, name, g); if (s.length) gyms[g] = s; });
+    const all = Object.values(gyms).flat();
+    if (!all.length) return null;
+    const latest = all.reduce((a, b) => (b.date > a.date ? b : a));
+    return { name, group: muscleOf(data, name), gyms, latest, count: all.length };
+  }).filter(Boolean);
+
+  if (!lifts.length) {
+    tilesEl.innerHTML = '<p class="lead" style="margin:0">No workouts yet. <a href="import.html">Import your notes</a> or <a href="log.html">log a workout</a> and your progress shows up here.</p>';
+    document.getElementById('chartBlock').hidden = true;
+    return;
+  }
+
+  /* open on the lift with the most sessions; ties go to the one that changed most */
+  const change = l => { const s = l.gyms[l.latest.gym]; return Math.abs(s[s.length - 1].e1rm - s[0].e1rm); };
+  const start = lifts.slice().sort((a, b) => b.count - a.count || change(b) - change(a))[0];
+  const state = {
+    name: start.name,
+    gym: start.latest.gym,
+    metric: localStorage.getItem('liftlog.metric') || 'e1rm',
+    active: null
+  };
+  if (!METRICS[state.metric]) state.metric = 'e1rm';
+  const lift = () => lifts.find(l => l.name === state.name);
+
+  /* ---- tiles ---- */
+  function renderTiles() {
+    tilesEl.textContent = '';
+    lifts.slice()
+      .sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) || b.latest.date.localeCompare(a.latest.date))
+      .forEach(l => {
+        const sess = l.gyms[l.latest.gym];
+        const first = sess[0], last = sess[sess.length - 1];
+        const btn = document.createElement('button');
+        btn.className = 'lifttile' + (l.name === state.name ? ' on' : '');
+        btn.dataset.name = l.name;
+        const top = document.createElement('div'); top.className = 'lt-top';
+        const nm = document.createElement('span'); nm.className = 'lt-name'; nm.textContent = l.name;
+        top.appendChild(nm);
+        top.insertAdjacentHTML('beforeend', groupTag(l.group));
+        const val = document.createElement('div'); val.className = 'lt-val'; val.textContent = setText(last.best).split(' · ')[0];
+        const sub = document.createElement('div'); sub.className = 'lt-sub';
+        if (sess.length > 1) {
+          const d = last.e1rm - first.e1rm;
+          const delta = document.createElement('span');
+          delta.className = 'delta ' + (d > 0 ? 'up' : d < 0 ? 'down' : 'flat');
+          delta.textContent = (d > 0 ? '▲ +' : d < 0 ? '▼ −' : '■ ') + fmtVal(Math.abs(d)) + ' lb';
+          sub.appendChild(delta);
+          sub.appendChild(document.createTextNode(' est. max since ' + fmtDate(first.date)));
+        } else sub.textContent = '1 session so far';
+        if (l.latest.gym === 'College') sub.insertAdjacentHTML('beforeend', ' <span class="gympill">College</span>');
+        const mid = document.createElement('div'); mid.className = 'lt-mid';
+        mid.append(val, sparkline(sess.map(s => s.e1rm)));
+        btn.append(top, mid, sub);
+        tilesEl.appendChild(btn);
+      });
+  }
+  tilesEl.addEventListener('click', e => {
+    const t = e.target.closest('.lifttile');
+    if (!t) return;
+    state.name = t.dataset.name;
+    state.gym = lift().latest.gym;
+    state.active = null;
+    renderAll();
+    document.getElementById('chartBlock').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  /* ---- filters: exercise, gym, metric ---- */
+  function renderFilters() {
+    const l = lift();
+    const opts = GROUP_ORDER.map(g => {
+      const ls = lifts.filter(x => x.group === g).sort((a, b) => a.name.localeCompare(b.name));
+      if (!ls.length) return '';
+      return '<optgroup label="' + GROUPS[g].label + '">' + ls.map(x => '<option' + (x.name === state.name ? ' selected' : '') + ' value="' + esc(x.name) + '">' + esc(x.name) + '</option>').join('') + '</optgroup>';
+    }).join('');
+    const gyms = Object.keys(l.gyms);
+    filtersEl.innerHTML =
+      '<label class="field">Exercise <select id="exPick">' + opts + '</select></label>' +
+      (gyms.length > 1 ? '<div class="field">Gym ' + gymSwitch(state.gym) + '</div>' : '') +
+      '<div class="field">Show <div class="seg" role="group" aria-label="What to chart">' +
+      Object.keys(METRICS).map(k => '<button type="button" data-metric="' + k + '" aria-pressed="' + (k === state.metric) + '">' + METRICS[k].label + '</button>').join('') +
+      '</div></div>';
+  }
+  filtersEl.addEventListener('change', e => {
+    if (e.target.id !== 'exPick') return;
+    state.name = e.target.value; state.gym = lift().latest.gym; state.active = null; renderAll();
+  });
+  filtersEl.addEventListener('click', e => {
+    const g = e.target.closest('[data-gym]'), m = e.target.closest('[data-metric]');
+    if (g) { state.gym = g.dataset.gym; state.active = null; renderAll(); }
+    if (m) { state.metric = m.dataset.metric; localStorage.setItem('liftlog.metric', state.metric); renderAll(); }
+  });
+
+  /* ---- chart ---- */
+  function renderChart() {
+    const l = lift();
+    const sess = l.gyms[state.gym] || [];
+    const M = METRICS[state.metric];
+    const vals = sess.map(s => s[state.metric]);
+    const first = vals[0], last = vals[vals.length - 1], best = Math.max(...vals);
+    const d = last - first;
+    headEl.innerHTML = '';
+    const h = document.createElement('div');
+    h.className = 'ch-title';
+    h.innerHTML = '<h3></h3><p class="ch-desc"></p>';
+    h.querySelector('h3').textContent = l.name + ' · ' + M.label;
+    h.querySelector('.ch-desc').textContent = M.desc + (state.gym === 'College' ? ' College gym only.' : '') + (sess.some(s => s.sets.some(x => x.perDB)) ? ' Dumbbell weights are per hand.' : '');
+    const tiles = document.createElement('div');
+    tiles.className = 'ch-stats';
+    const stat = (label, value, extra) => '<div class="stat"><b>' + value + '</b><span>' + label + '</span>' + (extra || '') + '</div>';
+    tiles.innerHTML = stat('latest (' + fmtDate(sess[sess.length - 1].date) + ')', fmtVal(last) + ' lb') +
+      stat('best', fmtVal(best) + ' lb') +
+      stat('change since ' + fmtDate(sess[0].date), sess.length > 1 ? '<span class="delta ' + (d > 0 ? 'up' : d < 0 ? 'down' : 'flat') + '">' + (d > 0 ? '▲ +' : d < 0 ? '▼ −' : '■ ') + fmtVal(Math.abs(d)) + ' lb</span>' : '—') +
+      stat('sessions', sess.length);
+    headEl.append(h, tiles);
+
+    chartEl.textContent = '';
+    if (sess.length < 2) {
+      chartEl.innerHTML = '<div class="ch-empty">Only one session at this gym so far. Log ' + esc(l.name) + ' again and your trend line starts here.</div>';
+      renderTable(sess);
+      return;
+    }
+    const W = Math.max(320, chartEl.clientWidth), H = W < 600 ? 240 : 320;
+    const pad = { l: 52, r: 64, t: 22, b: 34 };
+    const ticks = niceTicks(Math.min(...vals), Math.max(...vals), 4);
+    const y0 = ticks[0], y1 = ticks[ticks.length - 1];
+    const x0 = dayNum(sess[0].date), x1 = dayNum(sess[sess.length - 1].date);
+    const X = iso => pad.l + (dayNum(iso) - x0) / ((x1 - x0) || 1) * (W - pad.l - pad.r);
+    const Y = v => pad.t + (1 - (v - y0) / ((y1 - y0) || 1)) * (H - pad.t - pad.b);
+    const svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + H, width: W, height: H, class: 'chartsvg', tabindex: 0, role: 'img', 'aria-label': l.name + ' ' + M.label + ' over ' + sess.length + ' sessions. Use the arrow keys to step through them; every value is also in the table below.' });
+
+    // grid + y labels
+    ticks.forEach(t => {
+      svgEl('line', { x1: pad.l, x2: W - pad.r, y1: Y(t), y2: Y(t), class: 'grid' }, svg);
+      const tx = svgEl('text', { x: pad.l - 10, y: Y(t) + 4, 'text-anchor': 'end', class: 'axis' }, svg);
+      tx.textContent = fmtVal(t);
+    });
+    // x labels: first, last and evenly spaced in between, skipping collisions
+    let lastX = -1e9;
+    sess.forEach((s, i) => {
+      const x = X(s.date);
+      if (i !== sess.length - 1 && (x - lastX < 64 || W - pad.r - x < 64)) return;
+      const tx = svgEl('text', { x, y: H - 10, 'text-anchor': 'middle', class: 'axis' }, svg);
+      tx.textContent = fmtDate(s.date);
+      lastX = x;
+    });
+    // area wash + line
+    const pts = sess.map(s => [X(s.date), Y(s[state.metric])]);
+    svgEl('path', { d: 'M' + pts.map(p => p.join(',')).join('L') + 'L' + pts[pts.length - 1][0] + ',' + Y(y0) + 'L' + pts[0][0] + ',' + Y(y0) + 'Z', class: 'area' }, svg);
+    svgEl('polyline', { points: pts.map(p => p.join(',')).join(' '), class: 'line' }, svg);
+    // crosshair (hidden until hover)
+    const cross = svgEl('line', { y1: pad.t, y2: H - pad.b, class: 'cross', visibility: 'hidden' }, svg);
+    // points
+    const dots = pts.map((p, i) => svgEl('circle', { cx: p[0], cy: p[1], r: 4.5, class: 'dot' + (i === pts.length - 1 ? ' last' : '') }, svg));
+    // labels: latest at the end, best if it isn't the latest
+    const endLbl = svgEl('text', { x: pts[pts.length - 1][0] + 10, y: pts[pts.length - 1][1] + 4, class: 'endlbl' }, svg);
+    endLbl.textContent = fmtVal(last);
+    const bi = vals.lastIndexOf(best);
+    if (bi !== vals.length - 1) {
+      const bl = svgEl('text', { x: pts[bi][0] + (bi === 0 ? 8 : 0), y: pts[bi][1] - 12, 'text-anchor': bi === 0 ? 'start' : 'middle', class: 'bestlbl' }, svg);
+      bl.textContent = 'Best ' + fmtVal(best);
+    }
+    chartEl.appendChild(svg);
+
+    // tooltip
+    const tip = document.createElement('div');
+    tip.className = 'tip'; tip.hidden = true;
+    chartEl.appendChild(tip);
+    function show(i) {
+      state.active = i;
+      const s = sess[i], p = pts[i];
+      cross.setAttribute('x1', p[0]); cross.setAttribute('x2', p[0]); cross.setAttribute('visibility', 'visible');
+      dots.forEach((dEl, j) => dEl.classList.toggle('hover', j === i));
+      tip.textContent = '';
+      const v = document.createElement('b'); v.textContent = fmtVal(s[state.metric]) + ' lb';
+      const dt = document.createElement('span'); dt.textContent = fmtDate(s.date, true);
+      const bs = document.createElement('span'); bs.className = 'tipsets'; bs.textContent = s.sets.map(x => setText(x).split(' · ')[0]).join(', ');
+      const key = document.createElement('i'); key.className = 'tipkey';
+      tip.append(key, v, dt, bs);
+      tip.hidden = false;
+      const scale = chartEl.querySelector('svg').getBoundingClientRect().width / W;
+      const left = p[0] * scale, top = p[1] * scale;
+      tip.style.left = Math.min(Math.max(left, 80), chartEl.clientWidth - 80) + 'px';
+      tip.style.top = top + 'px';
+    }
+    function hide() { cross.setAttribute('visibility', 'hidden'); dots.forEach(dEl => dEl.classList.remove('hover')); tip.hidden = true; }
+    svg.addEventListener('pointermove', e => {
+      const r = svg.getBoundingClientRect();
+      const x = (e.clientX - r.left) * (W / r.width);
+      let i = 0;
+      pts.forEach((p, j) => { if (Math.abs(p[0] - x) < Math.abs(pts[i][0] - x)) i = j; });
+      show(i);
+    });
+    svg.addEventListener('pointerleave', hide);
+    svg.addEventListener('blur', hide);
+    svg.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      const i = state.active == null ? pts.length - 1 : Math.max(0, Math.min(pts.length - 1, state.active + (e.key === 'ArrowRight' ? 1 : -1)));
+      show(i);
+    });
+    renderTable(sess);
+  }
+
+  /* ---- table view (every value, no hovering needed) ---- */
+  function renderTable(sess) {
+    const rows = sess.slice().reverse().map((s, i, arr) => {
+      const prev = arr[i + 1];
+      const d = prev ? s[state.metric] - prev[state.metric] : null;
+      return '<tr><td>' + fmtDate(s.date, true) + '</td>' +
+        '<td class="mono setscol">' + esc(s.sets.map(x => setText(x).split(' · ')[0]).join(', ')) + '</td>' +
+        '<td class="mono">' + esc(setText(s.best)) + '</td>' +
+        '<td class="mono num">' + fmtVal(s.heaviest) + '</td>' +
+        '<td class="mono num">' + fmtVal(s.e1rm) + '</td>' +
+        '<td class="mono num">' + fmtVal(s.volume) + '</td>' +
+        '<td class="num">' + (d == null ? '<span class="dim">first</span>' : '<span class="delta ' + (d > 0 ? 'up' : d < 0 ? 'down' : 'flat') + '">' + (d > 0 ? '▲ +' : d < 0 ? '▼ −' : '■ ') + fmtVal(Math.abs(d)) + '</span>') + '</td></tr>';
+    }).join('');
+    tableEl.innerHTML = '<div class="tablewrap"><table class="extable sesstable"><thead><tr><th>Date</th><th class="setscol">Sets</th><th>Best set</th><th class="num">Heaviest</th><th class="num">Est. max</th><th class="num">Volume</th><th class="num">vs. before (' + esc(METRICS[state.metric].label.toLowerCase()) + ')</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+  }
+
+  function renderAll() { renderTiles(); renderFilters(); renderChart(); }
+  let rT;
+  window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(renderChart, 120); });
+  renderAll();
 }
 
 /* =====================================================================
@@ -623,4 +903,4 @@ function initImport() {
 }
 
 /* ---------- start the right page ---------- */
-({ log: initLog, calendar: initCalendar, import: initImport })[document.body.dataset.page]?.();
+({ log: initLog, calendar: initCalendar, progress: initProgress, import: initImport })[document.body.dataset.page]?.();

@@ -8,14 +8,15 @@ const STORE_KEY = 'liftlog.v1';
 const DRAFT_KEY = 'liftlog.draft.v1';
 
 const GROUPS = {
-  chest:     { label: 'Chest',     color: '#ff6b6b' },
-  back:      { label: 'Back',      color: '#5b9dff' },
-  legs:      { label: 'Legs',      color: '#2fd4a7' },
-  shoulders: { label: 'Shoulders', color: '#ffb547' },
-  arms:      { label: 'Arms',      color: '#b08cff' },
+  chest:     { label: 'Chest',     color: '#ee5a5f' },
+  back:      { label: 'Back',      color: '#4f8dfd' },
+  legs:      { label: 'Legs',      color: '#1fa871' },
+  shoulders: { label: 'Shoulders', color: '#c99223' },
+  arms:      { label: 'Arms',      color: '#cf6de8' },
   other:     { label: 'Other',     color: '#8b95a5' }
 };
-const GROUP_ORDER = ['chest', 'back', 'legs', 'shoulders', 'arms', 'other'];
+/* Order checked with a colorblind-safety validator: neighbours stay distinct. */
+const GROUP_ORDER = ['chest', 'back', 'shoulders', 'arms', 'legs', 'other'];
 const DAY_TYPES = ['Chest', 'Back', 'Legs', 'Upper'];
 const GYMS = ['Regular', 'College'];
 
@@ -122,15 +123,49 @@ function splitSegments(counts) {
   const total = GROUP_ORDER.reduce((s, g) => s + counts[g], 0) || 1;
   return GROUP_ORDER.filter(g => counts[g] > 0).map(g => ({ group: g, share: counts[g] / total }));
 }
+/* Day color: chest, back and legs mixed around the color wheel (OKLCH),
+   so the mix stays bright: chest + back = purple, chest + legs = gold,
+   back + legs = teal. Shoulders and arms only color a day that has nothing else;
+   they show in the breakdown when you click the day. */
+function hexToOklch(hex) {
+  const lin = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  const r = lin(parseInt(hex.slice(1, 3), 16)), g = lin(parseInt(hex.slice(3, 5), 16)), b = lin(parseInt(hex.slice(5, 7), 16));
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const L = 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s;
+  const A = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s;
+  const B = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s;
+  return { L, C: Math.hypot(A, B), H: Math.atan2(B, A) };
+}
+function oklchToHex(L, C, H) {
+  const toRgb = c => {
+    const A = c * Math.cos(H), B = c * Math.sin(H);
+    const l = Math.pow(L + 0.3963377774 * A + 0.2158037573 * B, 3);
+    const m = Math.pow(L - 0.1055613458 * A - 0.0638541728 * B, 3);
+    const s = Math.pow(L - 0.0894841775 * A - 1.2914855480 * B, 3);
+    return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+           -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+           -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s];
+  };
+  let rgb = toRgb(C);
+  for (let c = C; rgb.some(v => v < 0 || v > 1) && c > 0; c -= 0.005) rgb = toRgb(c); // pull into gamut
+  return '#' + rgb.map(v => {
+    v = Math.min(1, Math.max(0, v));
+    v = v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
+    return Math.round(v * 255).toString(16).padStart(2, '0');
+  }).join('');
+}
 function blendColor(counts) {
-  let r = 0, gr = 0, b = 0, total = 0;
-  GROUP_ORDER.forEach(g => {
-    const n = counts[g]; if (!n) return;
-    const hex = GROUPS[g].color;
-    r += parseInt(hex.slice(1, 3), 16) * n; gr += parseInt(hex.slice(3, 5), 16) * n; b += parseInt(hex.slice(5, 7), 16) * n; total += n;
+  let groups = ['chest', 'back', 'legs'].filter(g => counts[g] > 0);
+  if (!groups.length) groups = ['shoulders', 'arms', 'other'].filter(g => counts[g] > 0);
+  if (!groups.length) return GROUPS.other.color;
+  let x = 0, y = 0, L = 0, C = 0, w = 0;
+  groups.forEach(g => {
+    const k = hexToOklch(GROUPS[g].color), n = counts[g];
+    x += Math.cos(k.H) * n; y += Math.sin(k.H) * n; L += k.L * n; C += k.C * n; w += n;
   });
-  if (!total) return GROUPS.other.color;
-  return 'rgb(' + Math.round(r / total) + ',' + Math.round(gr / total) + ',' + Math.round(b / total) + ')';
+  return oklchToHex(L / w, C / w, Math.atan2(y, x));
 }
 
 /* ---------- reading notes-app text ---------- */
@@ -234,5 +269,31 @@ function compareSet(weight, reps, last) {
   return { cls: score > 0 ? 'up' : (score < 0 ? 'down' : 'same'), text: parts.join(', ') };
 }
 
+
+/* ---------- progress numbers ---------- */
+/* Estimated 1-rep max (Epley formula): weight × (1 + reps / 30). */
+function e1rm(s) { return s.weight * (1 + s.reps / 30); }
+function fullSets(ex) { return ex.sets.filter(s => s.weight != null && s.reps != null && s.reps > 0); }
+/* Every session of one exercise at one gym, oldest first. */
+function sessionsFor(data, name, gym) {
+  const c = canon(data, name);
+  const out = [];
+  data.workouts.forEach(w => {
+    if (w.gym !== gym) return;
+    const sets = [];
+    w.exercises.forEach(ex => { if (canon(data, ex.name) === c) sets.push(...fullSets(ex)); });
+    if (!sets.length) return;
+    let best = sets[0];
+    sets.forEach(s => { if (e1rm(s) > e1rm(best)) best = s; });
+    out.push({
+      date: w.date, gym: w.gym, sets, best,
+      heaviest: Math.max(...sets.map(s => s.weight)),
+      e1rm: Math.round(Math.max(...sets.map(e1rm))),
+      volume: Math.round(sets.reduce((n, s) => n + s.weight * s.reps, 0))
+    });
+  });
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+
 /* Node test hook */
-if (typeof module !== 'undefined') module.exports = { parseNotes, dayInfo, nameKey, canon, registerName, guessMuscle, compareSet, setText };
+if (typeof module !== 'undefined') module.exports = { blendColor, GROUPS, parseNotes, dayInfo, nameKey, canon, registerName, guessMuscle, compareSet, setText };

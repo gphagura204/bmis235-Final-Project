@@ -7,7 +7,8 @@ A workout log built to replace logging lifts in the notes app. No account, nothi
 ## Pages
 - `index.html`: the problem, links to the tools, and "Did it work?"
 - `log.html`: **Log a Workout**. Pick Chest, Back, Legs or Upper day; exercises load from the last time with those numbers next to each set, and each set shows what went up or down.
-- `calendar.html`: **Calendar** of gym days, colored by muscle group (split or blended), labeled like "Chest + Legs".
+- `calendar.html`: **Calendar** of gym days, each one color mixed from the muscle groups trained (chest + back = purple), labeled like "Chest + Legs". Click a day for the full breakdown.
+- `progress.html`: **Progress**. A graph per exercise (heaviest weight, estimated 1-rep max, or total volume) with a table of every session.
 - `import.html`: **Import & Exercises**. Paste workouts from the notes app, check what it read, set muscle groups, merge names, and back up data.
 
 ## How it works
