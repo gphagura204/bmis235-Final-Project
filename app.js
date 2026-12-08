@@ -6,7 +6,7 @@
 
 let data = loadData();
 
-function groupTag(g) { return '<span class="grouptag" style="background:' + GROUPS[g].color + '">' + GROUPS[g].label + '</span>'; }
+function groupTag(g) { return '<span class="grouptag" style="--g:' + GROUPS[g].color + '">' + GROUPS[g].label + '</span>'; }
 function gymOptions(sel) { return GYMS.map(g => '<option' + (g === sel ? ' selected' : '') + '>' + g + '</option>').join(''); }
 function msgHTML(text, bad) { return '<p class="msg' + (bad ? ' bad' : '') + '">' + text + '</p>'; }
 function lastGymUsed() { const w = sortedWorkouts(data)[0]; return w ? w.gym : 'Regular'; }
@@ -117,7 +117,7 @@ function initLog() {
       '</div>' +
       '<div class="daybtns">' + buttons +
       '<button class="daybtn plain" data-act="start" data-type="">Empty workout<small>Start from nothing</small></button></div>' +
-      (data.workouts.length ? '' : '<p class="msg" style="background:var(--warn-bg);color:#7a5a14">No history yet. <a href="import.html">Import your notes</a> first so "last time" numbers show up.</p>') +
+      (data.workouts.length ? '' : '<p class="msg warn">No history yet. <a href="import.html">Import your notes</a> first so "last time" numbers show up.</p>') +
       '</section>' +
       (recent ? '<section class="block"><h2>Recent</h2><ul class="recent">' + recent + '</ul></section>' : '');
   }

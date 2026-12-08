@@ -8,12 +8,12 @@ const STORE_KEY = 'liftlog.v1';
 const DRAFT_KEY = 'liftlog.draft.v1';
 
 const GROUPS = {
-  chest:     { label: 'Chest',     color: '#d64545' },
-  back:      { label: 'Back',      color: '#2f74c9' },
-  legs:      { label: 'Legs',      color: '#2e9b57' },
-  shoulders: { label: 'Shoulders', color: '#e3a21a' },
-  arms:      { label: 'Arms',      color: '#8a56cc' },
-  other:     { label: 'Other',     color: '#8a8f99' }
+  chest:     { label: 'Chest',     color: '#ff6b6b' },
+  back:      { label: 'Back',      color: '#5b9dff' },
+  legs:      { label: 'Legs',      color: '#2fd4a7' },
+  shoulders: { label: 'Shoulders', color: '#ffb547' },
+  arms:      { label: 'Arms',      color: '#b08cff' },
+  other:     { label: 'Other',     color: '#8b95a5' }
 };
 const GROUP_ORDER = ['chest', 'back', 'legs', 'shoulders', 'arms', 'other'];
 const DAY_TYPES = ['Chest', 'Back', 'Legs', 'Upper'];
@@ -37,6 +37,20 @@ function fmtDate(iso, withYear) {
 
 /* ---------- storage ---------- */
 function loadData() {
+  if (localStorage.getItem(STORE_KEY) === null && typeof SEED_NOTES === 'string') {
+    const seeded = { workouts: [], aliases: {}, muscles: {} };
+    parseNotes(SEED_NOTES, SEED_YEAR).workouts.forEach(w => {
+      w.exercises.forEach(ex => {
+        ex.sets = ex.sets.filter(s => s.weight != null && s.reps != null)
+          .map(s => ({ weight: s.weight, perDB: s.perDB, reps: s.reps, repsText: s.repsText, rir: s.rir, note: s.note }));
+      });
+      w.exercises = w.exercises.filter(ex => ex.sets.length);
+      w.exercises.forEach(ex => registerName(seeded, ex.name));
+      seeded.workouts.push(w);
+    });
+    saveData(seeded);
+    return seeded;
+  }
   try {
     const d = JSON.parse(localStorage.getItem(STORE_KEY));
     if (d && Array.isArray(d.workouts)) return { workouts: d.workouts, aliases: d.aliases || {}, muscles: d.muscles || {} };
