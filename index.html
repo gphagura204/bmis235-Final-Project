@@ -3,19 +3,73 @@
   Author: Nihal
   GU username: gphagura
   Course: BMIS 235 - Final Project
-  Placeholder page: content coming after brainstorming.
+  Lift Log: a workout log that replaces my notes app.
 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="author" content="Nihal">
-<title>BMIS 235 Final Project</title>
+<title>Home · Lift Log</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Inter:wght@400;600;700&family=JetBrains+Mono&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
 </head>
-<body>
-<main>
-  <h1>BMIS 235 Final Project</h1>
-  <p>Coming soon.</p>
+<body data-page="home">
+
+<header class="top">
+  <div class="wrap">
+    <p class="kicker">BMIS 235 · Final Project</p>
+    <h1>Lift Log</h1>
+    <nav class="menu" aria-label="Site menu">
+      <a href="index.html" aria-current="page">Home</a>
+      <a href="log.html">Log a Workout</a>
+      <a href="calendar.html">Calendar</a>
+      <a href="import.html">Import &amp; Exercises</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <!-- THE PROBLEM: Nihal's own three lines go here, word for word. -->
+  <section class="block problem-box" aria-labelledby="problemHead">
+    <h2 id="problemHead">The problem</h2>
+    <dl class="plines">
+      <dt>The problem:</dt>
+      <dd><span class="todo">Nihal: write this line in your own words.</span></dd>
+      <dt>How I found it:</dt>
+      <dd><span class="todo">Nihal: write this line in your own words.</span></dd>
+      <dt>What "fixed" looks like:</dt>
+      <dd><span class="todo">Nihal: write this line in your own words.</span></dd>
+    </dl>
+  </section>
+
+  <section class="block" aria-labelledby="solutionHead">
+    <h2 id="solutionHead">The solution</h2>
+    <p class="lead">A workout log that works like my notes app, minus the scrolling. No account, nothing to pay, and my old notes come with me.</p>
+    <ul class="toollist">
+      <li><a href="log.html">🏋️ Log a Workout</a><span>Pick Chest, Back, Legs or Upper. Your exercises load with last time's numbers next to each set, and it shows what went up.</span></li>
+      <li><a href="calendar.html">📅 Calendar</a><span>Every gym day, colored by what you trained. A chest day with legs added shows as "Chest + Legs".</span></li>
+      <li><a href="import.html">📋 Import &amp; Exercises</a><span>Paste workouts straight from the notes app so your history is there from day one.</span></li>
+    </ul>
+    <p style="margin-bottom:0"><a class="btn" href="log.html">Start a workout →</a></p>
+  </section>
+
+  <section class="block" aria-labelledby="workHead">
+    <h2 id="workHead">Did it work?</h2>
+    <ul class="worklist">
+      <li><strong>How it was used, and by whom:</strong> <span class="todo">Nihal: fill in after testing.</span></li>
+      <li><strong>Did it fix the problem? How do I know:</strong> <span class="todo">Nihal: fill in after testing.</span></li>
+      <li><strong>What I changed after testing:</strong> <span class="todo">Nihal: fill in after testing.</span></li>
+    </ul>
+  </section>
+
 </main>
+
+<footer>
+  <div class="wrap">Built by Nihal · BMIS 235 Final Project · Your workouts are saved only in this browser.</div>
+</footer>
 </body>
 </html>

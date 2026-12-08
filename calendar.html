@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<!--
+  Author: Nihal
+  GU username: gphagura
+  Course: BMIS 235 - Final Project
+  Lift Log: a workout log that replaces my notes app.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="author" content="Nihal">
+<title>Calendar · Lift Log</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Inter:wght@400;600;700&family=JetBrains+Mono&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+</head>
+<body data-page="calendar">
+
+<header class="top">
+  <div class="wrap">
+    <p class="kicker">BMIS 235 · Final Project</p>
+    <h1>Lift Log</h1>
+    <nav class="menu" aria-label="Site menu">
+      <a href="index.html">Home</a>
+      <a href="log.html">Log a Workout</a>
+      <a href="calendar.html" aria-current="page">Calendar</a>
+      <a href="import.html">Import &amp; Exercises</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="block">
+    <div class="cal-head">
+      <div class="cal-nav">
+        <button class="iconbtn" id="prevMonth" aria-label="Previous month">‹</button>
+        <h2 id="monthTitle">Month</h2>
+        <button class="iconbtn" id="nextMonth" aria-label="Next month">›</button>
+      </div>
+      <div class="toggle" role="group" aria-label="Calendar colors">
+        <button id="modeSplit" aria-pressed="true">Split colors</button>
+        <button id="modeBlend" aria-pressed="false">Blended color</button>
+      </div>
+    </div>
+    <div class="stats" id="stats"></div>
+    <div class="calgrid" id="calGrid"></div>
+    <div class="legend" id="legend"></div>
+  </section>
+  <section class="block detail" id="dayDetail" aria-live="polite">
+    <p class="lead" style="margin:0">Click a gym day to see that workout.</p>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">Built by Nihal · BMIS 235 Final Project · Your workouts are saved only in this browser.</div>
+</footer>
+
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

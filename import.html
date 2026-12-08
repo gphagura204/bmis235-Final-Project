@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<!--
+  Author: Nihal
+  GU username: gphagura
+  Course: BMIS 235 - Final Project
+  Lift Log: a workout log that replaces my notes app.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="author" content="Nihal">
+<title>Import & Exercises · Lift Log</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Inter:wght@400;600;700&family=JetBrains+Mono&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+</head>
+<body data-page="import">
+
+<header class="top">
+  <div class="wrap">
+    <p class="kicker">BMIS 235 · Final Project</p>
+    <h1>Lift Log</h1>
+    <nav class="menu" aria-label="Site menu">
+      <a href="index.html">Home</a>
+      <a href="log.html">Log a Workout</a>
+      <a href="calendar.html">Calendar</a>
+      <a href="import.html" aria-current="page">Import &amp; Exercises</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="block">
+    <h2>Import from the notes app</h2>
+    <p class="lead">Copy your workouts out of the notes app and paste them here. Each day should start with a date like <code>Nov 16:</code>. Put "College" after the date for College gym days. Everything stays in this browser.</p>
+    <textarea class="notes" id="notesInput" placeholder="Jan 6: College&#10;1. Bench Press&#10;SET 1; 135 for 10 reps&#10;SET 2; 155 for 8 reps RIR 1"></textarea>
+    <div class="actions">
+      <label class="field">Year <input type="number" id="yearInput" value="2026" min="2000" max="2100" style="width:100px"></label>
+      <button class="btn" id="readBtn">Read my notes</button>
+    </div>
+    <div id="importMsg"></div>
+  </section>
+
+  <section class="block" id="reviewBlock" hidden>
+    <h2>Check what it read</h2>
+    <p class="lead">Anything in red was missing a number: fix it or delete that set. Untick any day you don't want to save.</p>
+    <div id="reviewList"></div>
+    <div class="actions">
+      <button class="btn" id="saveImportBtn">Save workouts</button>
+      <button class="btn ghost" id="cancelImportBtn">Cancel</button>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>Your exercises</h2>
+    <p class="lead">Each exercise counts toward a muscle group, which sets the day labels and calendar colors. If you wrote one exercise two different ways, merge them so its history is in one place.</p>
+    <div id="exTable"></div>
+  </section>
+
+  <section class="block">
+    <h2>Backup</h2>
+    <p class="lead">Your workouts live in this browser only. Download a backup now and then, and use it to move your data to another computer or phone.</p>
+    <div class="actions">
+      <button class="btn ghost" id="exportBtn">Download backup</button>
+      <label class="btn ghost" for="restoreInput" style="margin:0">Restore from backup</label>
+      <input type="file" id="restoreInput" accept=".json,application/json" hidden>
+      <button class="btn danger" id="wipeBtn">Delete all my data</button>
+    </div>
+    <div id="backupMsg"></div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">Built by Nihal · BMIS 235 Final Project · Your workouts are saved only in this browser.</div>
+</footer>
+
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
