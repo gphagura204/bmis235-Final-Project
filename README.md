@@ -13,8 +13,7 @@ A workout log built to replace logging lifts in the notes app. No account, nothi
 ## How it works
 - `core.js`: storage, the notes reader, exercise names, muscle groups and day labels.
 - `app.js`: the logic for each page.
-- `seed.js`: my real workouts from the notes app (Aug–Dec 2026), loaded only through my own link (`?load=nihal`); everyone else starts empty.
-- Data is saved in the browser (localStorage). Workouts at the College gym are only compared with other College workouts, since the machines differ.
+- Privacy: workouts are saved only in the browser of whoever uses the site (localStorage). Nothing is uploaded, and nobody can see anyone else's data. Workouts at the College gym are only compared with other College workouts, since the machines differ.
 
 ## What I decided vs what AI built
 I chose the problem, the features (import from notes, day templates, last-time numbers, calendar colors, gym split) and supplied my real workout notes. Claude Code built the site and tested it with those notes.

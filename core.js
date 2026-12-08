@@ -36,38 +36,12 @@ function fmtDate(iso, withYear) {
 }
 
 /* ---------- storage ---------- */
-/* Nihal's own workouts (seed.js) only load through his private link:
-   any page + ?load=nihal. Everyone else starts with an empty log. */
-function readStored() {
+function loadData() {
   try {
     const d = JSON.parse(localStorage.getItem(STORE_KEY));
     if (d && Array.isArray(d.workouts)) return { workouts: d.workouts, aliases: d.aliases || {}, muscles: d.muscles || {} };
   } catch (e) { /* fall through to empty */ }
   return { workouts: [], aliases: {}, muscles: {} };
-}
-function mergeSeed(d) {
-  const have = new Set(d.workouts.map(w => w.date));
-  parseNotes(SEED_NOTES, SEED_YEAR).workouts.forEach(w => {
-    if (have.has(w.date)) return;
-    w.exercises.forEach(ex => {
-      ex.sets = ex.sets.filter(s => s.weight != null && s.reps != null)
-        .map(s => ({ weight: s.weight, perDB: s.perDB, reps: s.reps, repsText: s.repsText, rir: s.rir, note: s.note }));
-    });
-    w.exercises = w.exercises.filter(ex => ex.sets.length);
-    w.exercises.forEach(ex => registerName(d, ex.name));
-    d.workouts.push(w);
-  });
-  return d;
-}
-function loadData() {
-  let d = readStored();
-  if (typeof location !== 'undefined' && typeof SEED_NOTES === 'string' && new URLSearchParams(location.search).get('load') === 'nihal') {
-    d = mergeSeed(d);
-    saveData(d);
-    const p = new URLSearchParams(location.search); p.delete('load');
-    history.replaceState(null, '', location.pathname + (p.toString() ? '?' + p : ''));
-  }
-  return d;
 }
 function saveData(data) { localStorage.setItem(STORE_KEY, JSON.stringify(data)); }
 function loadDraft() { try { return JSON.parse(localStorage.getItem(DRAFT_KEY)); } catch (e) { return null; } }
