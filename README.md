@@ -1,15 +1,14 @@
-# BMIS 235 · HTML-3 · Links + CSS: Your Own Site
+# Final Project: (title TBD)
+**By:** Nihal (gphagura) · BMIS 235 · Final Project
+**Live site:** https://bmis235-final-project.gphagura.workers.dev/
 
-**Name:** YOUR NAME
-**GU username:** YOUR-GU-USERNAME
+(Project description goes here once the brainstorm is done.)
 
-My live page: https://YOUR-GITHUB-USERNAME.github.io/bmis235-html-3/
+## Pages
+- `index.html`: home page (placeholder for now)
 
-Instructions: https://gu-27.github.io/html-module/html-3.html
+## Where the content comes from
+(TBD)
 
-## What's in this folder
-
-- `index.html` — your home page (keep this name)
-- `page1.html`, `page2.html`, `page3.html` — rename these to your own page names
-- `styles.css` — your brand: one file that styles every page linked to it
-- `img/` — your menu images (replace these with the ones you make in Excel)
+## What I decided vs what AI built
+(TBD)
