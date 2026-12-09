@@ -1327,9 +1327,62 @@ const TIPS = [
   ['#readBtn', 'Read your pasted notes and preview them before saving'],
   ['#exportBtn', 'Download a file with all your workouts'],
   ['label[for="restoreInput"]', 'Load a backup file, on this or another device'],
-  ['#wipeBtn', 'Erase everything saved in this browser']
+  ['#wipeBtn', 'Erase everything saved in this browser'],
+  // weekly goal
+  ['.gchip.on:not(.bonus)', 'Done this week'],
+  ['.gchip:not(.on):not(.bonus)', 'Part of your weekly goal. Not done yet this week'],
+  ['.gchip.bonus', 'Nice to have, not required for the weekly goal'],
+  ['.gwk.done', 'Goal met that week: every weekly day done'],
+  ['.gwk.part', 'Went that week, but missed at least one weekly day'],
+  ['.gwk:not(.done):not(.part)', 'No gym that week'],
+  ['.wg-streak', 'Weeks in a row with your weekly goal met'],
+  ['.wg-edit', 'Change which days you aim for each week'],
+  // logging
+  ['.labelpill', 'What this workout counts as, worked out from the sets you log'],
+  ['.savecount', 'Sets marked done. Only these are saved'],
+  ['.setno', 'Set number'],
+  ['input.rir', 'Reps in reserve: how many more reps you could have done. 0 = failure, -1 = failed a rep. Ranges like 1-2 work'],
+  ['.lastline', 'The last session of this exercise at this gym'],
+  ['.target', 'Today\'s suggested target, from last time\'s weight, reps and RIR'],
+  ['.badge.up', 'Better than last time on this set'],
+  ['.badge.down', 'Below last time on this set'],
+  ['.badge.same', 'Matched last time'],
+  ['.badge:not(.up):not(.down):not(.same)', 'Compared with the same set last time'],
+  ['.grouptag', 'Muscle group this exercise counts toward'],
+  ['.sg-count', 'Number of suggestions'],
+  ['.gympill', 'Done at College. Only compared with other College workouts'],
+  // calendar
+  ['.dplus', 'Also trained: at least 35% of that workout\'s sets'],
+  ['.daydot', 'This day\'s color: a mix of the muscle groups you trained'],
+  ['.cardionote', 'Cardio is noted but not counted in sets or muscle balance'],
+  // progress
+  ['.planbox summary', 'Your weekly plan. Tap to change it'],
+  ['.zk.z-none', 'Part of your plan, but no hard sets logged'],
+  ['.zk.z-under', 'Under 5 hard sets a week. Still keeps muscle, but grows slowly'],
+  ['.zk.z-solid', '5 to 9 hard sets a week. Normal, steady growth'],
+  ['.zk.z-good', '10 to 20 hard sets a week. Where studies see the most growth'],
+  ['.zk.z-over', 'Over 20 a week. Extra sets add little and cost recovery'],
+  ['.mval', 'Hard sets per week for this muscle. Helper muscles count half'],
+  ['.mscale', 'Lines at 5, 10 and 20 hard sets a week'],
+  ['.mrow.z-skip', 'No day in your plan trains this, so it isn\'t flagged'],
+  ['.balattend', 'Gym days in this period compared with your plan'],
+  ['.lt-val', 'Your best set last session'],
+  ['.lt-sub .delta', 'Change in your estimated 1-rep max'],
+  ['.ch-stats .stat', 'Based on the metric picked above'],
+  ['.sesstable th:nth-child(2)', 'Every set that session'],
+  ['.sesstable th:nth-child(3)', 'The set with the highest estimated max'],
+  ['.sesstable th:nth-child(5)', 'Estimated 1-rep max from your best set'],
+  ['.sesstable th:nth-child(6)', 'Weight × reps for every set, added up'],
+  ['.sesstable th:nth-child(7)', 'Change from the session before'],
+  // import & exercises
+  ['.mchip:not(.half)', 'Main muscle: each set counts as 1'],
+  ['.mchip.half', 'Helper muscle: each set counts as ½'],
+  ['.mwarn', 'The app couldn\'t tell what this is. Pick its main muscle so it gets counted'],
+  ['.mnote', 'Counted for the calendar, but not one of the muscles on the body diagram'],
+  ['.flagnote', 'Something in your note couldn\'t be read. Fill it in or delete the set']
 ];
 function applyTips(root) {
+  root.querySelectorAll('[title]:not(svg *)').forEach(el => { if (!el.dataset.tip) el.dataset.tip = el.getAttribute('title'); el.removeAttribute('title'); });
   TIPS.forEach(([sel, tip]) => root.querySelectorAll(sel).forEach(el => { if (!el.dataset.tip) el.dataset.tip = tip; }));
 }
 (function tooltips() {
