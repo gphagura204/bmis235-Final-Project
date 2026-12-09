@@ -1553,3 +1553,8 @@ function applyTips(root) {
   new MutationObserver(() => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; applyTips(document); }); })
     .observe(document.body, { childList: true, subtree: true });
 })();
+
+/* save the site on this device so it opens with no signal (see sw.js) */
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
