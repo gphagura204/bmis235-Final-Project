@@ -12,8 +12,8 @@ const EXERCISE_DB_TEXT = `
 # ---------- chest ----------
 Bench Press|Barbell Bench Press|Flat Bench|Flat Bench Press|Bench|Smith Bench Press|Smith Machine Bench Press = chest 1, triceps .5, shoulders .5
 Dumbbell Bench Press|Dumbbell Press|Flat Dumbbell Press|Dumbbell Chest Press = chest 1, triceps .5, shoulders .5
-Incline Bench Press|Incline Bench|Incline Press|Incline Smith Press|Incline Dumbbell Press|Incline Dumbbell Bench|Incline Chest Press|Incline Machine Press|Low Incline Press = chest 1, triceps .5, shoulders .5
-Decline Bench Press|Decline Bench|Decline Press|Decline Dumbbell Press = chest 1, triceps .5
+Incline Bench Press|Incline Dumbbell Bench Press|Incline Barbell Bench Press|Incline Smith Bench Press|Incline Bench|Incline Press|Incline Smith Press|Incline Dumbbell Press|Incline Dumbbell Bench|Incline Chest Press|Incline Machine Press|Low Incline Press = chest 1, triceps .5, shoulders .5
+Decline Bench Press|Decline Dumbbell Bench Press|Decline Barbell Bench Press|Decline Bench|Decline Press|Decline Dumbbell Press = chest 1, triceps .5
 Chest Press|Seated Chest Press|Machine Chest Press|Hammer Strength Chest Press|Plate Loaded Chest Press|Converging Chest Press = chest 1, triceps .5, shoulders .5
 Floor Press|Dumbbell Floor Press = chest 1, triceps .5
 Push Up|Pushup|Press Up|Weighted Push Up|Deficit Push Up|Incline Push Up|Decline Push Up = chest 1, triceps .5, shoulders .5

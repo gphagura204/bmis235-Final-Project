@@ -132,7 +132,10 @@ function initLog() {
     const info = dayInfo(data, draftToWorkout(draft));
     const typeOpts = ['<option value="">Auto</option>'].concat(DAY_TYPES.map(t => '<option value="' + t + '"' + (draft.type === t ? ' selected' : '') + '>' + t + ' day</option>')).join('');
     const cards = draft.exercises.map((ex, i) => exCardHTML(ex, i)).join('');
-    const names = allExerciseNames(data).map(n => '<option value="' + esc(n) + '">').join('');
+    const mine = allExerciseNames(data);
+    const seen = new Set(mine.map(n => n.toLowerCase()));
+    const known = (typeof EXERCISE_DB !== 'undefined' ? EXERCISE_DB : []).flatMap(e => e.names).filter(n => !seen.has(n.toLowerCase()) && seen.add(n.toLowerCase()));
+    const names = mine.concat(known).map(n => '<option value="' + esc(n) + '">').join('');
     const c = counts();
     return '<section class="block editor">' +
       '<div class="wo-head"><h2 style="margin:0">' + (draft.id ? 'Editing workout' : 'Today\'s workout') + '</h2>' +
@@ -988,6 +991,7 @@ function initImport() {
       const how = {
         you: 'You picked this',
         database: 'Matched: ' + esc(info.match || ''),
+        predicted: 'Best guess: ' + esc(info.match || ''),
         keywords: 'Guessed from the name',
         group: 'From the group you picked earlier',
         none: ''

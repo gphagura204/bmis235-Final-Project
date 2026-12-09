@@ -338,7 +338,8 @@ function exWords(name) {
   n = n.replace(/\b(pull|chin|push|sit|press)\s?ups?\b/g, '$1up')
     .replace(/\bpull\s?downs?\b/g, 'pulldown').replace(/\bpush\s?downs?\b/g, 'pushdown')
     .replace(/\bskull\s?crushers?\b/g, 'skullcrusher').replace(/\bt\s?bar\b/g, 'tbar')
-    .replace(/\bez\s?bar\b/g, 'ez').replace(/\b(db|dbs|dumbells?|dumbbells?)\b/g, 'dumbbell')
+    .replace(/\bez\s?bar\b/g, 'ez').replace(/\bkick\s?backs?\b/g, 'kickback').replace(/\blat pull\b(?!\s?down)/g, 'lat pulldown')
+    .replace(/\bhip thrusters?\b/g, 'hip thrust').replace(/\b(db|dbs|dumbells?|dumbbells?)\b/g, 'dumbbell')
     .replace(/\b(bb)\b/g, 'barbell').replace(/\b(kb)\b/g, 'kettlebell')
     .replace(/\b(one|1)\s?arm(ed)?\b/g, 'single arm').replace(/\b(one|1)\s?leg(ged)?\b/g, 'single leg')
     .replace(/\b(flies|flyes|flys)\b/g, 'fly').replace(/\bcalves\b/g, 'calf').replace(/\bext\b/g, 'extension')
@@ -365,18 +366,122 @@ function dbIndex() {
   });
   return DB_INDEX;
 }
+/* ---------- reading shorthand and typos ----------
+   Gym shorthand is expanded first ("inc db bp" -> incline dumbbell bench press),
+   then any word the list doesn't know is fixed: a typo one or two letters off
+   ("tricpe", "militry", "barbelk"), a word cut short ("incl", "conc"), or two
+   words run together ("wristcurls", "facepull"). */
+const ABBREV = {
+  inc: 'incline', incl: 'incline', dec: 'decline', decl: 'decline',
+  bp: 'bench press', ohp: 'overhead press', cgbp: 'close grip bench press', cgb: 'close grip bench',
+  cg: 'close grip', wg: 'wide grip', ng: 'neutral grip', rg: 'reverse grip',
+  sa: 'single arm', sl: 'single leg', ua: 'single arm',
+  dumbell: 'dumbbell', dumbel: 'dumbbell', bb: 'barbell', barbel: 'barbell', kb: 'kettlebell', sm: 'smith',
+  ext: 'extension', exts: 'extension', xt: 'extension', extn: 'extension',
+  tri: 'tricep', tris: 'tricep', trice: 'tricep', bi: 'bicep', bis: 'bicep', bicept: 'bicep',
+  sq: 'squat', sqt: 'squat', sqs: 'squat', dl: 'deadlift', dls: 'deadlift', deads: 'deadlift',
+  pd: 'pulldown', pds: 'pulldown', pu: 'pullup', pus: 'pullup', cu: 'chinup',
+  hs: 'hack squat', lp: 'leg press', le: 'leg extension', lc: 'leg curl', lr: 'lateral raise', lrs: 'lateral raise',
+  fr: 'front raise', rd: 'rear delt', rdf: 'rear delt fly', rf: 'reverse fly', fp: 'face pull', fps: 'face pull',
+  bss: 'bulgarian split squat', ht: 'hip thrust', gb: 'glute bridge', cr: 'calf raise', scr: 'seated calf raise',
+  ohe: 'overhead extension', oh: 'overhead', shld: 'shoulder', sh: 'shoulder', mil: 'military', milt: 'military',
+  skulls: 'skullcrusher', skull: 'skullcrusher', hammers: 'hammer curl', preachers: 'preacher curl',
+  pecdec: 'pec deck', pecdeck: 'pec deck', ham: 'hamstring', hams: 'hamstring', quad: 'quad', chst: 'chest',
+  lats: 'lat', delts: 'delt', glutes: 'glute', abs: 'ab', pullups: 'pullup', chinups: 'chinup', pushups: 'pushup',
+  dek: 'deck', deck: 'deck', calve: 'calf', calfs: 'calf', calves: 'calf', goblets: 'goblet squat',
+  rope: 'rope', mach: '', bw: '', w: '', x: '', ss: ''
+};
+let VOCAB = null;
+function vocab() {
+  if (VOCAB) return VOCAB;
+  VOCAB = new Map(); // word -> how many database names use it
+  dbIndex().forEach(e => e.words.forEach(w => VOCAB.set(w, (VOCAB.get(w) || 0) + 1)));
+  return VOCAB;
+}
+function editDistance(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  }
+  return d[a.length][b.length];
+}
+function fixWord(w) {
+  const V = vocab();
+  if (V.has(w) || /^\d+$/.test(w)) return [w];
+  // cut short: "incl" -> incline, "conc" -> concentration (shortest, then most used)
+  if (w.length >= 3) {
+    const pre = [...V.keys()].filter(v => v.length > w.length && v.startsWith(w))
+      .sort((p, q) => p.length - q.length || V.get(q) - V.get(p));
+    if (pre.length) return [pre[0]];
+  }
+  // typo: one letter off for short words, two for long ones
+  if (w.length >= 4) {
+    const max = w.length >= 7 ? 2 : 1;
+    let best = null, bestD = max + 1;
+    V.forEach((n, v) => {
+      if (v.length < 3) return;
+      const dd = editDistance(w, v, max);
+      if (dd < bestD || (dd === bestD && best && n > V.get(best))) { best = v; bestD = dd; }
+    });
+    if (best) return [best];
+  }
+  // two words run together: "wristcurl" -> wrist curl
+  for (let i = 3; i <= w.length - 3; i++) {
+    const p1 = w.slice(0, i), p2 = w.slice(i);
+    const f1 = V.has(p1) ? p1 : null, f2 = V.has(p2) ? p2 : (V.has(p2.replace(/s$/, '')) ? p2.replace(/s$/, '') : null);
+    if (f1 && f2) return [f1, f2];
+  }
+  return [w];
+}
+/* the words of a typed name after shorthand and typo fixes */
+function readName(name) {
+  const expanded = String(name).toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\bpec\s?(dec|dek)k?\b/g, 'pec deck').split(/\s+/).filter(Boolean)
+    .map(t => (ABBREV[t] !== undefined ? ABBREV[t] : t)).join(' ');
+  const out = [];
+  exWords(expanded).forEach(w => fixWord(w).forEach(f => out.push(f)));
+  return out;
+}
+
+/* words that say what the movement is count most when predicting */
+const MOVE_WORDS = new Set(['press', 'curl', 'row', 'raise', 'fly', 'pulldown', 'pushdown', 'extension', 'squat', 'deadlift', 'lunge', 'dip', 'pullup', 'chinup', 'pushup', 'shrug', 'crunch', 'plank', 'thrust', 'bridge', 'kickback', 'skullcrusher', 'pullover', 'rollout', 'carry', 'swing', 'abduction', 'adduction', 'abductor', 'adductor', 'crossover', 'deck', 'dec', 'clean', 'snatch', 'rdl', 'situp', 'twist', 'hang']);
+const BODY_WORDS = new Set(['chest', 'pec', 'bench', 'shoulder', 'delt', 'lat', 'lateral', 'tricep', 'bicep', 'wrist', 'forearm', 'leg', 'calf', 'glute', 'hamstring', 'quad', 'hip', 'ab', 'trap', 'back', 'face', 'rear', 'front', 'hack', 'preacher', 'hammer', 'overhead', 'military', 'incline', 'decline', 'flat']);
+const NAMED_WORDS = new Set(['goblet', 'landmine', 'kroc', 'arnold', 'tbar', 'pendlay', 'yates', 'zercher', 'nordic', 'sissy', 'bulgarian', 'romanian', 'spider', 'concentration', 'bayesian', 'seal', 'meadows', 'farmer', 'svend', 'pallof', 'woodchop', 'woodchopper', 'copenhagen', 'tibialis', 'hyperextension', 'pendulum', 'jm', 'tate', 'zottman', 'katana', 'prowler', 'sled', 'thruster']);
+const wordWeight = w => (MOVE_WORDS.has(w) || NAMED_WORDS.has(w)) ? 3 : BODY_WORDS.has(w) ? 2 : 1;
+
 const LOOKUP_CACHE = {};
-/* -> { name, muscles, group } from the database, or null if nothing matches */
+/* -> { name, muscles, group, guessed } or null.
+   1) every word of a database name is in the typed name: a match
+   2) otherwise the closest database name by shared words: a prediction (guessed: true) */
 function lookupExercise(name) {
   const key = String(name).toLowerCase();
   if (key in LOOKUP_CACHE) return LOOKUP_CACHE[key];
-  const have = new Set(exWords(name));
+  const words = readName(name);
+  const have = new Set(words);
   let best = null;
   dbIndex().forEach(e => {
     if (!e.words.length || !e.words.every(w => have.has(w))) return;
     if (!best || e.words.length > best.words.length) best = e;
   });
-  return (LOOKUP_CACHE[key] = best ? { name: best.name, muscles: best.muscles, group: best.group } : null);
+  if (best) return (LOOKUP_CACHE[key] = { name: best.name, muscles: best.muscles, group: best.group, guessed: false });
+  // prediction: score shared words, penalize words the typed name doesn't have
+  let top = null, topScore = 0;
+  dbIndex().forEach(e => {
+    let score = 0, key_ = false;
+    e.words.forEach(w => {
+      if (have.has(w)) { score += wordWeight(w); if (wordWeight(w) > 1) key_ = true; } else score -= 0.75;
+    });
+    if (!key_) return;
+    if (score > topScore || (score === topScore && top && e.words.length < top.words.length)) { top = e; topScore = score; }
+  });
+  return (LOOKUP_CACHE[key] = top && topScore >= 2
+    ? { name: top.name, muscles: top.muscles, group: top.group, guessed: true }
+    : null);
 }
 
 /* keyword fallback for names the database doesn't know (and typos) */
@@ -397,7 +502,7 @@ const MUSCLE_RULES = [
   [/overhead|shoulder|ohp|military|arnold/, { shoulders: 1, triceps: 0.5 }],
   [/pulldown|pull-down|pull ?up|chin ?up/, { back: 1, biceps: 0.5 }],
   [/row/, { back: 1, biceps: 0.5, shoulders: 0.5 }],
-  [/pullover|lats?\b|back ext|shrug|trap/, { back: 1 }],
+  [/pullover|\blats?\b|back ext|shrug|\btraps?\b/, { back: 1 }],
   [/crunch|sit ?up|plank|ab\b|abs\b|core|oblique|leg raise|knee raise/, { abs: 1 }],
   [/fly|flies|pec|crossover/, { chest: 1 }],
   [/dip/, { chest: 1, triceps: 0.5, shoulders: 0.5 }],
@@ -415,8 +520,8 @@ function muscleInfo(data, name) {
   // an older calendar-group choice from the Exercises page that disagrees with the guess
   if (data.muscles[c] && data.muscles[c] !== guessMuscle(c)) return { muscles: GROUP_FALLBACK[data.muscles[c]] || {}, source: 'group' };
   const hit = lookupExercise(c);
-  if (hit) return { muscles: hit.muscles, source: 'database', match: hit.name };
-  const n = c.toLowerCase();
+  if (hit) return { muscles: hit.muscles, source: hit.guessed ? 'predicted' : 'database', match: hit.name };
+  const n = readName(c).join(' ') + ' ' + c.toLowerCase();
   for (const [re, m] of MUSCLE_RULES) if (re.test(n)) return { muscles: m, source: 'keywords' };
   return { muscles: {}, source: 'none' };
 }
@@ -501,4 +606,4 @@ function sessionsFor(data, name, gym) {
 }
 
 /* Node test hook */
-if (typeof module !== 'undefined') module.exports = { muscleInfo, lookupExercise, exWords, MUSCLE_GROUP, musclesOf, hardSets, muscleVolume, volumeZone, weekStart, MUSCLE_ORDER, blendColor, GROUPS, FULL_BODY_COLOR, parseNotes, dayInfo, nameKey, canon, registerName, guessMuscle, compareSet, setText };
+if (typeof module !== 'undefined') module.exports = { readName, muscleInfo, lookupExercise, exWords, MUSCLE_GROUP, musclesOf, hardSets, muscleVolume, volumeZone, weekStart, MUSCLE_ORDER, blendColor, GROUPS, FULL_BODY_COLOR, parseNotes, dayInfo, nameKey, canon, registerName, guessMuscle, compareSet, setText };
