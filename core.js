@@ -446,51 +446,47 @@ function fixWord(w) {
   }
   return [w];
 }
-/* Fix spelling in a name for display, keeping the person's own wording:
-   "Barbelk WristCurls" -> "Barbell Wrist Curls". Only words the exercise list
-   knows are corrected, and only when the whole name matches an exercise, so
-   a name the site doesn't recognize is never "fixed" into something else.
-   Shorthand like DB or RDL is left as written. */
+/* The name the site shows for an exercise. What someone types is never the
+   final spelling: if the name matches an exercise in the built-in list, the
+   list's standard name is used ("incline db press" -> "Incline Dumbbell Press",
+   "Barbelk WristCurls" -> "Barbell Wrist Curl"). If they wrote extra detail the
+   standard name doesn't have ("Single Arm Reverse Flies"), their words are kept
+   but spelled out and corrected: shorthand expanded, typos fixed, singular,
+   title case. A name the site doesn't recognize at all keeps its words, in title case. */
 const TIDY_CACHE = {};
+const KEEP_CAPS = new Set(['rdl', 'sldl', 'jm', 'ez', 'ghr', 'ohp']);
+function titleWord(w) { return KEEP_CAPS.has(w) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1); }
 function tidyName(name) {
-  const raw = String(name || '');
+  const raw = cleanName(String(name || ''));
   if (raw in TIDY_CACHE) return TIDY_CACHE[raw];
   let out = raw;
   try {
     const hit = lookupExercise(raw);
+    const typed = String(raw).toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\bpec\s?(dec|dek)k?\b/g, 'pec deck').split(/\s+/).filter(Boolean);
+    const equip = typed.filter(t => t === 'cable' || t === 'machine');
     if (hit && !hit.guessed) {
-      const V = vocab();
-      out = raw.split(/(\s+)/).map(tok => {
-        if (!tok.trim()) return tok;
-        const m = tok.match(/^([^A-Za-z0-9]*)([A-Za-z]+)([^A-Za-z0-9]*)$/);
-        if (!m) return tok;
-        const word = m[2], low = word.toLowerCase();
-        const title = w => w.charAt(0).toUpperCase() + w.slice(1);
-        // a common misspelling in the shorthand list ("barbel", "dumbell"): use the right word
-        const SPELL = { dumbell: 'dumbbell', dumbel: 'dumbbell', dumbells: 'dumbbells', barbel: 'barbell', bicept: 'bicep', bicepts: 'biceps', calfs: 'calf', tricept: 'tricep', tricepts: 'triceps' };
-        if (SPELL[low]) return m[1] + title(SPELL[low]) + m[3];
-        if (low.length <= 3 || ABBREV[low] !== undefined || FILLER.has(low)) return tok;
-        const plural = low.length > 3 && low.endsWith('s') && !low.endsWith('ss');
-        const base = plural ? low.slice(0, -1) : low;
-        if (V.has(low) || V.has(base)) return tok;
-        const fixed = fixWord(base);
-        if (fixed.length === 1 && fixed[0] === base) return tok;
-        const words = fixed.map(title);
-        if (plural) words[words.length - 1] += 's';
-        return m[1] + words.join(' ') + m[3];
-      }).join('');
+      const want = new Set(readName(raw));
+      const have = new Set(exWords(hit.name));
+      if ([...want].every(w => have.has(w))) {
+        // the standard name says everything they wrote; put back cable/machine if the list dropped it
+        const missing = equip.filter(e => !hit.name.toLowerCase().includes(e)).map(titleWord);
+        out = (missing.length ? missing.join(' ') + ' ' : '') + hit.name;
+        return (TIDY_CACHE[raw] = out);
+      }
+    }
+    if (hit) {
+      // recognized, with extra detail: their words, expanded and corrected
+      const words = [];
+      typed.forEach(t => {
+        if (FILLER.has(t)) { if (t === 'cable' || t === 'machine') words.push(t); return; }
+        const exp = ABBREV[t] !== undefined ? ABBREV[t] : t;
+        exWords(exp).forEach(w => fixWord(w).forEach(f => words.push(f)));
+      });
+      if (words.length) out = words.map(titleWord).join(' ');
+    } else if (raw === raw.toLowerCase()) {
+      out = typed.map(titleWord).join(' ');
     }
   } catch (e) { out = raw; }
-  // a name typed all in lowercase gets title case, with gym shorthand in capitals: "inc db bp" -> "Inc DB BP"
-  if (raw === raw.toLowerCase() && /[a-z]/.test(raw)) {
-    const WORDY = new Set(['inc', 'incl', 'dec', 'decl', 'ext', 'lat', 'lats', 'conc', 'tri', 'bi', 'pec', 'ham', 'hams', 'quad', 'calf', 'oh', 'iso', 'alt', 'neg', 'deads', 'squat']);
-    out = out.split(/(\s+)/).map(tok => {
-      const low = tok.toLowerCase();
-      if (!tok.trim() || /^\d/.test(tok)) return tok;
-      if ((ABBREV[low] !== undefined && low.length <= 4 && !WORDY.has(low)) || ['db', 'bb', 'kb', 'ez', 'rdl', 'sldl', 'jm', 'ss'].includes(low)) return tok.toUpperCase();
-      return tok.charAt(0).toUpperCase() + tok.slice(1);
-    }).join('');
-  }
   return (TIDY_CACHE[raw] = out);
 }
 /* bring names saved before spelling fixes in line */

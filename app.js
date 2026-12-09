@@ -194,7 +194,7 @@ function initLog() {
       : x.kind === 'set' ? '<button class="btn small" data-act="sg-set" data-i="' + x.index + '">+1 set</button>'
       : '<button class="btn small" data-act="sg-swap" data-i="' + x.index + '" data-name="' + esc(x.name) + '">Swap</button>';
     const title = x => x.kind === 'add' ? 'Add <b>' + esc(x.name) + '</b>' + (x.known ? '' : ' <span class="dim">(new for you)</span>')
-      : x.kind === 'set' ? 'One more set of <b>' + esc(x.name) + '</b>'
+      : x.kind === 'set' ? 'Add a set to <b>' + esc(x.name) + '</b>'
       : 'Swap <b>' + esc(x.from) + '</b> for <b>' + esc(x.name) + '</b>';
     return '<details class="suggest"' + (open ? ' open' : '') + '><summary class="sg-head"><b>Suggested for today</b> <span class="sg-count">' + list.length + '</span>' +
       '<span class="dim sg-sub">based on your past 7 days</span></summary>' +
@@ -1221,15 +1221,15 @@ function initImport() {
       const d = JSON.parse(txt);
       if (!d || !Array.isArray(d.workouts)) throw new Error('bad');
       if (!confirm('Replace everything here with the ' + d.workouts.length + ' workouts in this backup?')) return;
-      data = { workouts: d.workouts, aliases: d.aliases || {}, muscles: d.muscles || {}, targets: d.targets || {} };
-      saveData(data); renderExercises();
+      data = { workouts: d.workouts, aliases: d.aliases || {}, muscles: d.muscles || {}, targets: d.targets || {}, autoMerged: d.autoMerged || [], keepApart: d.keepApart || [] };
+      tidyData(data); saveData(data); renderExercises();
       bmsg.innerHTML = msgHTML('Restored ' + d.workouts.length + ' workouts.');
     }).catch(() => { bmsg.innerHTML = msgHTML('That file isn\'t a Lift Log backup.', true); });
     e.target.value = '';
   };
   document.getElementById('wipeBtn').onclick = () => {
     if (!confirm('Delete ALL workouts saved in this browser? Download a backup first if you might want them.')) return;
-    data = { workouts: [], aliases: {}, muscles: {} };
+    data = { workouts: [], aliases: {}, muscles: {}, targets: {}, autoMerged: [], keepApart: [] };
     saveData(data); saveDraft(null); renderExercises();
     bmsg.innerHTML = msgHTML('All data deleted.');
   };
@@ -1237,3 +1237,96 @@ function initImport() {
 
 /* ---------- start the right page ---------- */
 ({ log: initLog, calendar: initCalendar, progress: initProgress, import: initImport })[document.body.dataset.page]?.();
+
+/* ---------- subtle tooltips ----------
+   Hover (or keyboard focus) for a moment on a menu item or button to see what
+   it does. On a phone, press and hold. */
+const TIPS = [
+  ['nav.menu a[href="index.html"]', 'Your problem, the solution, and whether it worked'],
+  ['nav.menu a[href="log.html"]', 'Start a workout with today\'s targets filled in'],
+  ['nav.menu a[href="calendar.html"]', 'Every gym day, colored by what you trained'],
+  ['nav.menu a[href="progress.html"]', 'Muscle balance and a graph for every lift'],
+  ['nav.menu a[href="import.html"]', 'Paste in your notes, check exercise names, back up'],
+  ['#prevMonth', 'Previous month'], ['#nextMonth', 'Next month'],
+  ['#prevWeek', 'Earlier week'], ['#nextWeek', 'Later week'],
+  ['[data-span="4"]', 'Average of the last 4 weeks. Steadier if you train each muscle about once a week'],
+  ['[data-span="1"]', 'Just this one week'],
+  ['[data-metric="heaviest"]', 'Heaviest weight you used that day'],
+  ['[data-metric="e1rm"]', 'Estimated 1-rep max. Goes up with more weight or more reps'],
+  ['[data-metric="volume"]', 'Weight × reps for every set, added up'],
+  ['.daybtn:not(.plain)', 'Loads your last one of these with today\'s targets filled in'],
+  ['.daybtn.plain', 'Start with no exercises and add your own'],
+  ['[data-gym="Regular"]', 'Your usual gym. Each gym is only compared with itself'],
+  ['[data-gym="College"]', 'Different machines, so College is compared only with College'],
+  ['.checkbtn', 'Mark this set done (tap again to undo)'],
+  ['.usebtn', 'Copy last time\'s numbers into this set'],
+  ['[data-act="up"]', 'Move earlier. Targets adjust for how tired you\'ll be'],
+  ['[data-act="down"]', 'Move later. Targets adjust for how tired you\'ll be'],
+  ['[data-act="del-ex"]', 'Remove this exercise from today'],
+  ['[data-act="del-set"]', 'Remove this set'],
+  ['[data-act="add-set"]', 'Add another set'],
+  ['[data-act="add-ex"]', 'Add this exercise to today'],
+  ['[data-act="sg-add"]', 'Add it to today\'s workout'],
+  ['[data-act="sg-set"]', 'Add one more set to this exercise'],
+  ['[data-act="sg-swap"]', 'Replace the stalled exercise with this one'],
+  ['[data-act="save"]', 'Save the sets you finished'],
+  ['[data-act="discard"]', 'Throw this workout away'],
+  ['[data-d="type"]', 'Auto picks the day from what you log'],
+  ['[data-copy]', 'Copy this workout in your notes format'],
+  ['[data-del]', 'Delete this workout'],
+  ['a[href^="log.html?edit"]', 'Change this workout'],
+  ['.daycell.has', 'See this workout'],
+  ['.groupchips button', 'Show lifts for this muscle group'],
+  ['.lifttile', 'Chart this lift'],
+  ['select[data-merge]', 'Same exercise written another way? Pick the name to combine it with'],
+  ['select[data-target]', 'Change the main muscle if the automatic one is wrong'],
+  ['[data-undo]', 'Split these back into two exercises'],
+  ['#readBtn', 'Read your pasted notes and preview them before saving'],
+  ['#exportBtn', 'Download a file with all your workouts'],
+  ['label[for="restoreInput"]', 'Load a backup file, on this or another device'],
+  ['#wipeBtn', 'Erase everything saved in this browser']
+];
+function applyTips(root) {
+  TIPS.forEach(([sel, tip]) => root.querySelectorAll(sel).forEach(el => { if (!el.dataset.tip) el.dataset.tip = tip; }));
+}
+(function tooltips() {
+  const bubble = document.createElement('div');
+  bubble.className = 'tip'; bubble.setAttribute('role', 'tooltip'); bubble.hidden = true;
+  document.body.appendChild(bubble);
+  let timer = null, current = null, hideTimer = null;
+  const show = el => {
+    current = el;
+    bubble.textContent = el.dataset.tip;
+    bubble.hidden = false;
+    const r = el.getBoundingClientRect(), b = bubble.getBoundingClientRect();
+    let top = r.bottom + 8;
+    if (top + b.height > innerHeight - 8) top = r.top - b.height - 8;
+    const left = Math.min(Math.max(8, r.left + r.width / 2 - b.width / 2), innerWidth - b.width - 8);
+    bubble.style.top = (top + scrollY) + 'px'; bubble.style.left = (left + scrollX) + 'px';
+    requestAnimationFrame(() => bubble.classList.add('on'));
+  };
+  const hide = () => { clearTimeout(timer); current = null; bubble.classList.remove('on'); bubble.hidden = true; };
+  document.addEventListener('pointerover', e => {
+    if (e.pointerType === 'touch') return;
+    const el = e.target.closest('[data-tip]');
+    if (el === current) return;
+    hide();
+    if (el) timer = setTimeout(() => show(el), 450);
+  });
+  document.addEventListener('pointerout', e => { if (e.pointerType !== 'touch' && !e.relatedTarget?.closest?.('[data-tip]')) hide(); });
+  document.addEventListener('focusin', e => { const el = e.target.closest('[data-tip]'); if (el && el.matches(':focus-visible')) { hide(); timer = setTimeout(() => show(el), 300); } });
+  document.addEventListener('focusout', hide);
+  document.addEventListener('scroll', hide, { passive: true });
+  // phones: press and hold
+  document.addEventListener('touchstart', e => {
+    const el = e.target.closest('[data-tip]');
+    hide();
+    if (el) timer = setTimeout(() => { show(el); clearTimeout(hideTimer); hideTimer = setTimeout(hide, 2200); }, 500);
+  }, { passive: true });
+  document.addEventListener('touchmove', () => clearTimeout(timer), { passive: true });
+  document.addEventListener('touchend', () => clearTimeout(timer), { passive: true });
+  applyTips(document);
+  let queued = false;
+  new MutationObserver(() => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; applyTips(document); }); })
+    .observe(document.body, { childList: true, subtree: true });
+})();

@@ -510,3 +510,8 @@ table.sets td.setbtns { white-space: nowrap; }
   table.sets th:nth-child(2), table.sets td:nth-child(2) { display: none; }
   table.sets th:nth-child(3) { width: auto; }
 }
+
+/* subtle tooltips */
+.tip { position: absolute; z-index: 1000; max-width: 240px; padding: 6px 10px; border-radius: 8px; background: #0b0f16; color: var(--text); border: 1px solid var(--line-2); font-size: 12.5px; line-height: 1.4; box-shadow: 0 6px 18px rgba(0, 0, 0, .35); pointer-events: none; opacity: 0; transform: translateY(-2px); transition: opacity .12s, transform .12s; }
+.tip.on { opacity: 1; transform: none; }
+[data-tip] { -webkit-touch-callout: none; }
