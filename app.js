@@ -849,14 +849,18 @@ function initProgress() {
     const brk = lastBreak(sess);
     const base = brk ? sess[brk.at] : first;
     if (brk && brk.at === sess.length - 1) {
-      sub.textContent = 'Back after a ' + brk.weeks + '-week break';
+      sub.textContent = 'First session after ' + brk.weeks + ' weeks off';
+      sub.title = 'Progress starts counting again from this session, since strength dips after time off.';
     } else if (sess.length > 1) {
       const d = last.e1rm - base.e1rm;
       const delta = document.createElement('span');
       delta.className = 'delta ' + (d > 0 ? 'up' : d < 0 ? 'down' : 'flat');
       delta.textContent = (d > 0 ? '▲ +' : d < 0 ? '▼ −' : '■ ') + fmtVal(Math.abs(d)) + ' lb';
       sub.appendChild(delta);
-      sub.appendChild(document.createTextNode(brk ? ' since your break ended ' + fmtDate(base.date) : ' est. max since ' + fmtDate(first.date)));
+      sub.appendChild(document.createTextNode(' since ' + fmtDate(base.date) + (brk ? ' (back from ' + brk.weeks + ' weeks off)' : '')));
+      sub.title = brk
+        ? 'You took ' + brk.weeks + ' weeks off this lift before ' + fmtDate(base.date) + '. Strength dips after time off, so progress counts from when you came back.'
+        : 'Change in your estimated 1-rep max since your first logged session.';
     } else sub.textContent = '1 session so far';
     if (l.latest.gym === 'College') sub.insertAdjacentHTML('beforeend', ' <span class="gympill">College</span>');
     const mid = document.createElement('div'); mid.className = 'lt-mid';
@@ -939,8 +943,8 @@ function initProgress() {
     tiles.innerHTML = stat('latest (' + fmtDate(sess[sess.length - 1].date) + ')', fmtVal(last) + ' lb') +
       stat('best', fmtVal(best) + ' lb') +
       (brk && brk.at === sess.length - 1
-        ? stat('back after a break', brk.weeks + ' weeks off')
-        : stat(brk ? 'change since your break (' + fmtDate(sess[brk.at].date) + ')' : 'change since ' + fmtDate(sess[0].date), sess.length > 1 ? '<span class="delta ' + (d > 0 ? 'up' : d < 0 ? 'down' : 'flat') + '">' + (d > 0 ? '▲ +' : d < 0 ? '▼ −' : '■ ') + fmtVal(Math.abs(d)) + ' lb</span>' : '—')) +
+        ? stat('first session back', brk.weeks + ' weeks off')
+        : stat(brk ? 'change since ' + fmtDate(sess[brk.at].date) + ', when you came back from ' + brk.weeks + ' weeks off' : 'change since ' + fmtDate(sess[0].date), sess.length > 1 ? '<span class="delta ' + (d > 0 ? 'up' : d < 0 ? 'down' : 'flat') + '">' + (d > 0 ? '▲ +' : d < 0 ? '▼ −' : '■ ') + fmtVal(Math.abs(d)) + ' lb</span>' : '—')) +
       stat('sessions', sess.length);
     headEl.append(h, tiles);
 
