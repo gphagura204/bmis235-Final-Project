@@ -501,53 +501,74 @@ function sparkline(values) {
    PROGRESS: muscle balance body diagram
    ======================================================= */
 const ZONE_LABEL = { none: 'Not trained', under: '▼ Under', good: '✓ In range', over: '▲ Over' };
-/* stylised front & back figure; each shape is [muscle or null, svg markup].
-   Left-side shapes are mirrored to the right automatically. */
+/* Anatomical front & back figure. Each part is a list of points on the
+   figure's left side, drawn as a smooth closed curve and mirrored to the right. */
+function smoothPath(pts) {
+  const n = pts.length, P = i => pts[(i + n) % n];
+  let d = 'M' + pts[0][0] + ' ' + pts[0][1];
+  for (let i = 0; i < n; i++) {
+    const p0 = P(i - 1), p1 = P(i), p2 = P(i + 1), p3 = P(i + 2);
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+    d += 'C' + c1.map(v => v.toFixed(1)).join(' ') + ' ' + c2.map(v => v.toFixed(1)).join(' ') + ' ' + p2[0] + ' ' + p2[1];
+  }
+  return d + 'Z';
+}
+const mirrorPts = pts => pts.map(([x, y]) => [200 - x, y]);
+/* one side of the body outline, top of the neck down the outside and back up the inside leg */
+const BODY_OUTLINE = [[92, 44], [91, 56], [74, 61], [57, 66], [47, 78], [44, 96], [40, 120], [37, 140], [34, 165], [36, 184],
+  [32, 196], [37, 205], [46, 201], [49, 186], [52, 178], [57, 150], [61, 134], [66, 104], [70, 110], [73, 150], [71, 172],
+  [67, 205], [70, 250], [75, 280], [73, 305], [79, 336], [81, 348], [74, 358], [93, 359], [95, 346], [96, 310], [96, 282],
+  [98, 222], [100, 198]];
+const fullOutline = () => smoothPath(BODY_OUTLINE.concat(mirrorPts(BODY_OUTLINE).reverse().slice(1, -1)));
+const DELT = [[67, 66], [55, 69], [47, 81], [48, 98], [54, 102], [62, 91], [68, 77]];
+const UPPER_ARM = [[57, 101], [49, 104], [45, 120], [46, 134], [53, 138], [60, 126], [62, 110]];
+const FOREARM = [[51, 141], [43, 146], [39, 162], [40, 177], [46, 181], [52, 166], [57, 149]];
 const BODY_FRONT = [
-  [null, '<ellipse cx="100" cy="28" rx="15" ry="18"/>'],
-  [null, '<path d="M92 44h16l2 16H90z"/>'],
-  ['abs', '<rect x="82" y="106" width="36" height="58" rx="10"/>'],
-  [null, '<rect x="76" y="164" width="48" height="24" rx="9"/>'],
-  ['shoulders', '<ellipse cx="65" cy="74" rx="14" ry="13" MIRROR/>'],
-  ['chest', '<path d="M99 64v38c-9 5-22 4-29-4-5-8-3-24 5-32 7-5 16-5 24-2z" MIRROR/>'],
-  ['biceps', '<ellipse cx="57" cy="111" rx="9.5" ry="21" transform="rotate(12 57 111)" MIRROR/>'],
-  ['forearms', '<ellipse cx="48" cy="158" rx="8.5" ry="23" transform="rotate(10 48 158)" MIRROR/>'],
-  [null, '<ellipse cx="43" cy="189" rx="6.5" ry="8.5" MIRROR/>'],
-  ['quads', '<ellipse cx="86" cy="230" rx="14.5" ry="40" transform="rotate(-4 86 230)" MIRROR/>'],
-  [null, '<ellipse cx="88" cy="277" rx="8.5" ry="7" MIRROR/>'],
-  [null, '<ellipse cx="89" cy="314" rx="8.5" ry="29" MIRROR/>'],
-  [null, '<ellipse cx="88" cy="350" rx="10" ry="6" MIRROR/>']
+  ['shoulders', DELT],
+  ['chest', [[98, 66], [82, 63], [70, 71], [65, 86], [70, 99], [84, 105], [98, 101]]],
+  ['biceps', UPPER_ARM],
+  ['forearms', FOREARM],
+  ['abs', [[88, 109], [98, 109], [98, 124], [88, 124]]],
+  ['abs', [[88, 127], [98, 127], [98, 142], [88, 142]]],
+  ['abs', [[88, 145], [98, 145], [98, 160], [89, 160]]],
+  ['abs', [[89, 163], [98, 163], [98, 186], [93, 180]]],
+  ['abs', [[75, 110], [84, 112], [85, 140], [86, 166], [78, 160], [74, 135]]],
+  ['quads', [[76, 184], [70, 212], [72, 246], [79, 271], [89, 274], [96, 250], [97, 216], [91, 196]]],
+  ['calves', [[79, 290], [76, 310], [81, 334], [87, 328], [88, 300]]]
 ];
 const BODY_BACK = [
-  [null, '<ellipse cx="100" cy="28" rx="15" ry="18"/>'],
-  [null, '<path d="M92 44h16l2 12H90z"/>'],
-  ['back', '<path d="M100 52l17 10-5 18-12 12-12-12-5-18z"/>'],
-  ['back', '<path d="M97 86v62c-7 3-15 0-19-8-6-15-8-36-6-52 3-7 9-11 16-12z" MIRROR/>'],
-  [null, '<rect x="86" y="146" width="28" height="18" rx="7"/>'],
-  ['shoulders', '<ellipse cx="65" cy="74" rx="14" ry="13" MIRROR/>'],
-  ['triceps', '<ellipse cx="57" cy="111" rx="9.5" ry="21" transform="rotate(12 57 111)" MIRROR/>'],
-  ['forearms', '<ellipse cx="48" cy="158" rx="8.5" ry="23" transform="rotate(10 48 158)" MIRROR/>'],
-  [null, '<ellipse cx="43" cy="189" rx="6.5" ry="8.5" MIRROR/>'],
-  ['glutes', '<ellipse cx="88" cy="182" rx="13.5" ry="15" MIRROR/>'],
-  ['hamstrings', '<ellipse cx="86" cy="236" rx="13.5" ry="34" transform="rotate(-3 86 236)" MIRROR/>'],
-  [null, '<ellipse cx="88" cy="277" rx="8.5" ry="6" MIRROR/>'],
-  ['calves', '<ellipse cx="89" cy="308" rx="11" ry="25" MIRROR/>'],
-  [null, '<ellipse cx="89" cy="341" rx="7" ry="9" MIRROR/>'],
-  [null, '<ellipse cx="88" cy="352" rx="10" ry="6" MIRROR/>']
+  ['back', [[100, 46], [92, 52], [74, 62], [84, 72], [94, 88], [100, 100]]],
+  ['shoulders', DELT],
+  ['back', [[96, 100], [86, 78], [72, 84], [68, 102], [72, 126], [82, 146], [96, 152]]],
+  ['back', [[92, 136], [90, 168], [98, 172], [98, 138]]],
+  ['triceps', UPPER_ARM],
+  ['forearms', FOREARM],
+  ['glutes', [[98, 174], [84, 170], [72, 180], [71, 200], [84, 210], [98, 204]]],
+  ['hamstrings', [[74, 212], [71, 240], [79, 271], [91, 272], [96, 244], [96, 214]]],
+  ['calves', [[78, 286], [74, 306], [80, 328], [89, 330], [95, 312], [94, 288]]]
 ];
-function bodySVG(shapes, dx, zones, title) {
-  let out = '<g transform="translate(' + dx + ' 0)">';
-  shapes.forEach(([m, markup]) => {
-    const mirror = markup.includes('MIRROR');
-    const base = markup.replace(' MIRROR', '');
-    const cls = m ? 'mus z-' + zones[m] : 'skin';
-    const attrs = m ? ' class="' + cls + '" data-m="' + m + '"' : ' class="skin"';
-    const one = '<g' + attrs + '>' + base + (m ? '<title>' + MUSCLES[m].name + '</title>' : '') + '</g>';
-    out += one;
-    if (mirror) out += '<g' + attrs + ' transform="matrix(-1 0 0 1 200 0)">' + base + (m ? '<title>' + MUSCLES[m].name + '</title>' : '') + '</g>';
+/* light lines that suggest muscle shape */
+const DETAIL_FRONT = ['M98 66C92 80 86 92 72 96', 'M84 190C82 220 84 248 89 268', 'M50 84C54 90 58 94 62 92'];
+const DETAIL_BACK = ['M84 78C82 100 84 124 90 146', 'M86 180C88 190 92 198 98 202', 'M85 216C84 238 85 256 86 270', 'M83 292C84 304 84 316 84 326'];
+function bodySVG(shapes, details, dx, zones, title) {
+  let out = '<g transform="translate(' + dx + ' 0)">' +
+    '<ellipse cx="100" cy="362" rx="44" ry="6" class="floor"/>' +
+    '<path d="' + fullOutline() + '" class="silhouette"/>' +
+    '<ellipse cx="100" cy="27" rx="14.5" ry="17.5" class="silhouette"/>';
+  shapes.forEach(([m, pts]) => {
+    [pts, mirrorPts(pts)].forEach(p => {
+      const d = smoothPath(p);
+      out += '<g class="mus z-' + zones[m] + '" data-m="' + m + '"><path d="' + d + '"/><path d="' + d + '" class="sheen"/><title>' + MUSCLES[m].name + '</title></g>';
+    });
   });
-  return out + '<text x="100" y="376" class="figlabel">' + title + '</text></g>';
+  details.forEach(d => { out += '<path d="' + d + '" class="detail"/><path d="' + d + '" class="detail" transform="matrix(-1 0 0 1 200 0)"/>'; });
+  return out + '<text x="100" y="380" class="figlabel">' + title + '</text></g>';
 }
+const BODY_DEFS = '<defs><linearGradient id="sheen" x1="0" y1="0" x2="0.6" y2="1">' +
+  '<stop offset="0" stop-color="#fff" stop-opacity=".32"/><stop offset=".45" stop-color="#fff" stop-opacity=".04"/>' +
+  '<stop offset="1" stop-color="#000" stop-opacity=".28"/></linearGradient>' +
+  '<radialGradient id="floorglow"><stop offset="0" stop-color="#cfff5a" stop-opacity=".18"/><stop offset="1" stop-color="#cfff5a" stop-opacity="0"/></radialGradient></defs>';
 
 function initBalance() {
   const block = document.getElementById('balanceBlock');
@@ -585,8 +606,8 @@ function initBalance() {
 
     const summary = MUSCLE_ORDER.map(m => MUSCLES[m].name + ' ' + fmtNum(v[m]) + ' sets, ' + ZONE_LABEL[zones[m]].replace(/^[^A-Za-z]+/, '').toLowerCase()).join('; ');
     document.getElementById('bodyFig').innerHTML =
-      '<svg viewBox="0 0 400 384" class="bodysvg" role="img" aria-label="Body diagram. ' + esc(summary) + '">' +
-      bodySVG(BODY_FRONT, 0, zones, 'FRONT') + bodySVG(BODY_BACK, 200, zones, 'BACK') + '</svg>';
+      '<svg viewBox="0 0 400 388" class="bodysvg" role="img" aria-label="Body diagram. ' + esc(summary) + '">' + BODY_DEFS +
+      bodySVG(BODY_FRONT, DETAIL_FRONT, 0, zones, 'FRONT') + bodySVG(BODY_BACK, DETAIL_BACK, 200, zones, 'BACK') + '</svg>';
 
     const MAX = 30;
     document.getElementById('muscleList').innerHTML =

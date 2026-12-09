@@ -354,7 +354,7 @@ footer { margin-top: 30px; border-top: 1px solid var(--line); color: var(--muted
 }
 
 /* ---------- muscle balance body diagram ---------- */
-#balanceBlock { --z-none: #46516a; --z-under: #ffc65c; --z-good: #4ade80; --z-over: #ff6b6b; }
+#balanceBlock { --z-none: #364056; --z-under: #ffc65c; --z-good: #4ade80; --z-over: #ff6b6b; }
 .bal-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
 .bal-head .lead { margin-bottom: 10px; }
 .bal-controls { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
@@ -365,15 +365,19 @@ footer { margin-top: 30px; border-top: 1px solid var(--line); color: var(--muted
 .t-good { color: var(--z-good); } .t-under { color: var(--z-under); } .t-over { color: var(--z-over); } .t-none { color: var(--muted); }
 .balgrid { display: grid; grid-template-columns: minmax(260px, 400px) 1fr; gap: 28px; align-items: center; }
 .bodysvg { width: 100%; height: auto; display: block; }
-.bodysvg .skin { fill: #1f2633; }
-.bodysvg .mus { stroke: var(--surface); stroke-width: 2; transition: opacity .15s, filter .15s; cursor: default; }
+.bodysvg .silhouette { fill: #1b2230; stroke: #2c3546; stroke-width: 1.5; }
+.bodysvg .floor { fill: url(#floorglow); }
+.bodysvg .mus path { stroke: #10151e; stroke-width: 1.6; stroke-linejoin: round; }
+.bodysvg .mus .sheen { fill: url(#sheen); stroke: none; pointer-events: none; }
+.bodysvg .detail { fill: none; stroke: #0d1118; stroke-opacity: .45; stroke-width: 1.2; stroke-linecap: round; pointer-events: none; }
+.bodysvg .mus { transition: opacity .15s, filter .15s; cursor: default; }
 .bodysvg .mus.z-none { fill: var(--z-none); }
-.bodysvg .mus.z-under { fill: var(--z-under); }
-.bodysvg .mus.z-good { fill: var(--z-good); }
-.bodysvg .mus.z-over { fill: var(--z-over); }
+.bodysvg .mus.z-under { fill: var(--z-under); filter: drop-shadow(0 0 3px rgba(255, 198, 92, .35)); }
+.bodysvg .mus.z-good { fill: var(--z-good); filter: drop-shadow(0 0 4px rgba(74, 222, 128, .45)); }
+.bodysvg .mus.z-over { fill: var(--z-over); filter: drop-shadow(0 0 4px rgba(255, 107, 107, .5)); }
 .bodysvg .figlabel { fill: var(--faint); font: 700 11px var(--body); letter-spacing: .14em; text-anchor: middle; }
 #balanceBlock.hovering .mus:not(.hl) { opacity: .35; }
-#balanceBlock.hovering .mus.hl { filter: brightness(1.12); }
+#balanceBlock.hovering .mus.hl { filter: brightness(1.15) drop-shadow(0 0 6px rgba(255, 255, 255, .35)); }
 .mlist { display: grid; gap: 2px; }
 .mrow { display: grid; grid-template-columns: 96px 1fr 40px 104px; gap: 12px; align-items: center; padding: 6px 8px; border-radius: 8px; outline: none; }
 .mrow:not(.mscale):hover, .mrow.hl, .mrow:focus-visible { background: var(--surface-2); }
