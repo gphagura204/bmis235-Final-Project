@@ -8,7 +8,7 @@ A workout log built to replace logging lifts in the notes app. No account, nothi
 - `index.html`: the problem, links to the tools, and "Did it work?"
 - `log.html`: **Log a Workout**. Pick Chest, Back, Legs or Upper day; exercises load from the last time with those numbers next to each set, and each set shows what went up or down.
 - `calendar.html`: **Calendar** of gym days, each one color mixed from the muscle groups trained (chest + back = purple), labeled like "Chest + Legs". Click a day for the full breakdown.
-- `progress.html`: **Progress**. A graph per exercise (heaviest weight, estimated 1-rep max, or total volume) with a table of every session.
+- `progress.html`: **Progress**. A graph per exercise (heaviest weight, estimated 1-rep max, or total volume) with a table of every session. A muscle balance body diagram judges each muscle against your own plan (which days you aim for each week, and a goal: stay in shape, build muscle or max growth), which you set on that page.
   It also has a **Muscle balance** body diagram: hard sets per muscle per week sorted into low (under 5), solid (5–9), high (10–20) and very high (over 20), the groups used in training research (sources listed on the page).
 - `import.html`: **Import & Exercises**. Paste workouts from the notes app, check what it read, set muscle groups, merge names, and back up data.
   The reader handles how notes are really written: reps without the word "reps", half reps, "till failure" (counted as RIR -1 to 0), RIR before or after the numbers, typos like "gor 8", warmup labels and cardio lines. Dates already logged are skipped, and dates later than today count as last year unless a year is written ("Dec 24, 2025:").

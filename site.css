@@ -545,3 +545,26 @@ table.sets td.setbtns { white-space: nowrap; }
 .daybtn em { display: block; font-style: normal; font-size: 11px; color: #ffc65c; margin-top: 2px; }
 .daybtn.due { border-color: rgba(255, 198, 92, .55); }
 @media (max-width: 560px) { .wg-status { margin-left: 0; width: 100%; } }
+
+/* ---------- your plan ---------- */
+#balanceBlock { --z-skip: #2a3142; }
+.bodysvg .mus.z-skip { fill: var(--z-skip); opacity: .6; }
+.z-skip .mstat, .z-skip .mname { color: var(--muted); opacity: .75; }
+.planbox { margin: 4px 0 12px; }
+.planbox details { background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; }
+.planbox summary { cursor: pointer; list-style: none; padding: 10px 14px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; font-size: 14px; }
+.planbox summary::-webkit-details-marker { display: none; }
+.planbox .plabel { color: var(--muted); font-size: 12.5px; }
+.planbox .pchange { margin-left: auto; font-size: 13px; color: var(--accent, #cfff5a); }
+.planbox details[open] .pchange { opacity: .6; }
+.planform { padding: 0 14px 14px; display: grid; gap: 8px; }
+.planform > p { margin: 0 0 4px; font-size: 13px; }
+.prow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.prow > span { width: 86px; font-size: 13.5px; }
+.prow .seg button { font-size: 12.5px; }
+.pblurb { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+.mtag { font-size: 10px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 5px; margin-left: 4px; vertical-align: 1px; }
+.zk-note { flex-basis: 100%; font-size: 12px; }
+.wg-edit { font-size: 12px; margin-left: 8px; color: var(--muted); }
+@media (max-width: 560px) { .prow > span { width: 100%; } }
+.balattend { display: block; margin-top: 4px; font-size: 13px; color: var(--muted); }

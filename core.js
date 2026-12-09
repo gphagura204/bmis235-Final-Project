@@ -39,7 +39,7 @@ function fmtDate(iso, withYear) {
 /* ---------- storage ---------- */
 /* shape any saved or restored object into the current format */
 function normalizeData(d) {
-  const data = { workouts: d.workouts || [], aliases: d.aliases || {}, muscles: d.muscles || {}, targets: d.targets || {}, autoMerged: d.autoMerged || [], keepApart: d.keepApart || [], keyV: d.keyV || 1 };
+  const data = { workouts: d.workouts || [], aliases: d.aliases || {}, muscles: d.muscles || {}, targets: d.targets || {}, autoMerged: d.autoMerged || [], keepApart: d.keepApart || [], keyV: d.keyV || 1, plan: normalizePlan(d.plan) };
   if (data.keyV < KEY_VERSION) rekeyNames(data);
   return data;
 }
@@ -156,7 +156,48 @@ function dayInfo(data, w) {
 /* ---------- weekly goal: chest, back and legs every week; an upper day is a bonus ----------
    A day counts for a group when it is that kind of day, or when that group is a real chunk
    of it (the "+ Legs" in "Chest + Legs"). An upper day covers chest and back. Weeks run Mon-Sun. */
-const WEEK_GOAL = ['Chest', 'Back', 'Legs'];
+/* ---------- your plan: which days you aim for each week, and your goal ----------
+   Each person sets this on the Progress page; it's saved with their workouts.
+   'week' = every week, 'bonus' = nice to have, 'off' = not part of the plan. */
+const PLAN_DEFAULT = { days: { Chest: 'week', Back: 'week', Legs: 'week', Upper: 'bonus' }, goal: 'build' };
+/* weekly hard sets per muscle: below `solid` is Low, solid..high is Solid,
+   high..over is High, above `over` is Very high */
+const GOALS = {
+  maintain: { label: 'Stay in shape', solid: 3, high: 6, over: 20, blurb: 'Keep the muscle and strength you have. About a third of the sets it takes to build holds onto them.' },
+  build:    { label: 'Build muscle',  solid: 5, high: 10, over: 20, blurb: 'Steady growth with normal training. 5+ hard sets a muscle each week keeps it growing.' },
+  max:      { label: 'Max growth',    solid: 10, high: 15, over: 25, blurb: 'Push volume for the most growth. 10+ hard sets a muscle each week.' }
+};
+const PLAN_LEVELS = { week: 'Every week', bonus: 'Bonus', off: 'Not in plan' };
+function normalizePlan(p) {
+  p = p || {};
+  const days = {};
+  DAY_TYPES.forEach(t => { const v = p.days && p.days[t]; days[t] = PLAN_LEVELS[v] ? v : PLAN_DEFAULT.days[t]; });
+  return { days, goal: GOALS[p.goal] ? p.goal : PLAN_DEFAULT.goal };
+}
+function planDays(data, level) { const p = data.plan || normalizePlan(); return DAY_TYPES.filter(t => p.days[t] === level); }
+/* the range each muscle is judged against. Muscles trained on an every-week day use
+   your goal; muscles only on bonus days use the lighter stay-in-shape range;
+   muscles no planned day trains aren't flagged unless you train them. */
+function muscleTargets(data) {
+  const plan = data.plan || normalizePlan();
+  const goal = GOALS[plan.goal], lite = GOALS[plan.goal] === GOALS.max ? GOALS.build : GOALS.maintain;
+  const covered = level => new Set(planDays(data, level).flatMap(t => DAY_MUSCLES[t] || []));
+  const wk = covered('week'), bn = covered('bonus');
+  const t = {};
+  MUSCLE_ORDER.forEach(m => {
+    t[m] = wk.has(m) ? Object.assign({ why: 'week' }, goal)
+      : bn.has(m) ? Object.assign({ why: 'bonus' }, goal.solid < lite.solid ? goal : lite)
+      : Object.assign({ why: 'off' }, GOALS.maintain);
+  });
+  return t;
+}
+function planSummary(data) {
+  const wk = planDays(data, 'week'), bn = planDays(data, 'bonus');
+  const list = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a[0];
+  return (wk.length ? list(wk) + ' every week' : 'No weekly days') + (bn.length ? ' · ' + list(bn) + ' as a bonus' : '') +
+    ' · ' + GOALS[(data.plan || normalizePlan()).goal].label;
+}
+
 function weekGoal(data, wk) {
   const end = addDays(wk, 6);
   const hit = { Chest: false, Back: false, Legs: false, Upper: false };
@@ -167,8 +208,9 @@ function weekGoal(data, wk) {
     if (i.primary === 'Upper') { hit.Upper = hit.Chest = hit.Back = true; }
     [i.primary].concat(i.extras).forEach(g => { if (g in hit && g !== 'Upper') hit[g] = true; });
   });
-  const core = WEEK_GOAL.filter(g => hit[g]).length;
-  return { wk, hit, core, done: core === WEEK_GOAL.length, days: days.size };
+  const need = planDays(data, 'week');
+  const core = need.filter(g => hit[g]).length;
+  return { wk, hit, need, core, done: need.length > 0 && core === need.length, days: days.size };
 }
 /* weeks in a row with the goal met, counting this week only once it's met */
 function goalStreak(data) {
@@ -181,21 +223,24 @@ function weekGoalHTML(data) {
   const wk = weekStart(todayISO());
   const g = weekGoal(data, wk);
   const chip = (name, on, bonus) => '<span class="gchip' + (on ? ' on' : '') + (bonus ? ' bonus' : '') + '">' + (on ? '✓ ' : '') + name + (bonus ? ' <small>bonus</small>' : '') + '</span>';
-  const left = WEEK_GOAL.filter(x => !g.hit[x]);
+  if (!g.need.length) return '';
+  const bonus = planDays(data, 'bonus');
+  const list = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a[0];
+  const left = g.need.filter(x => !g.hit[x]), bonusLeft = bonus.filter(x => !g.hit[x]);
   const status = g.done
-    ? (g.hit.Upper ? 'All four this week. 💪' : 'Goal met. An upper day would make it four.')
-    : (left.length > 1 ? left.slice(0, -1).join(', ') + ' and ' + left[left.length - 1] : left[0]) + ' still to go this week';
+    ? (bonusLeft.length ? 'Goal met. ' + list(bonusLeft) + ' would be a bonus.' : 'Everything this week. 💪')
+    : list(left) + ' still to go this week';
   const strip = [];
   for (let i = 7; i >= 0; i--) {
     const w = weekGoal(data, addDays(wk, -7 * i));
     const cls = w.done ? 'done' : (w.core ? 'part' : 'none');
     strip.push('<i class="gwk ' + cls + (i === 0 ? ' now' : '') + '" title="Week of ' + fmtDate(w.wk) + ': ' +
-      (w.done ? 'chest, back and legs' : w.core + ' of 3') + (w.hit.Upper ? ' + upper' : '') + ' · ' + w.days + ' gym day' + (w.days === 1 ? '' : 's') + '"></i>');
+      (w.done ? 'goal met' : w.core + ' of ' + w.need.length) + bonus.filter(x => w.hit[x]).map(x => ' + ' + x.toLowerCase()).join('') + ' · ' + w.days + ' gym day' + (w.days === 1 ? '' : 's') + '"></i>');
   }
   const streak = goalStreak(data);
   return '<div class="weekgoal"><div class="wg-top"><b>This week</b>' +
-    WEEK_GOAL.map(x => chip(x, g.hit[x])).join('') + chip('Upper', g.hit.Upper, true) +
-    '<span class="wg-status">' + esc(status) + '</span></div>' +
+    g.need.map(x => chip(x, g.hit[x])).join('') + bonus.map(x => chip(x, g.hit[x], true)).join('') +
+    '<span class="wg-status">' + esc(status) + ' <a class="wg-edit" href="progress.html#planBox" title="Change which days you aim for and your goal">Edit plan</a></span></div>' +
     '<div class="wg-strip"><span class="dgym">Last 8 weeks</span>' + strip.join('') +
     (streak ? '<span class="wg-streak">' + streak + ' week' + (streak === 1 ? '' : 's') + ' in a row</span>' : '') + '</div></div>';
 }
@@ -470,7 +515,7 @@ const MUSCLE_GROUP = {
   abs: 'other', quads: 'legs', hamstrings: 'legs', glutes: 'legs', calves: 'legs'
 };
 /* weekly hard sets: under 5 low, 5-9 solid, 10-20 high (most growth), over 20 very high */
-const VOLUME_SOLID = 5, VOLUME_LOW = 10, VOLUME_HIGH = 20;
+/* (ranges now come from your goal: see GOALS and muscleTargets) */
 
 /* ---------- matching a typed name to the exercise database ----------
    Both sides are reduced to the same words ("DB" = dumbbell, "pull-ups" = pullup,
@@ -792,11 +837,12 @@ function muscleVolume(data, from, to) {
   });
   return { vol, src };
 }
-function volumeZone(sets) {
-  if (sets <= 0) return 'none';
-  if (sets < VOLUME_SOLID) return 'under';
-  if (sets < VOLUME_LOW) return 'solid';
-  if (sets <= VOLUME_HIGH) return 'good';
+function volumeZone(sets, t) {
+  t = t || GOALS.build;
+  if (sets <= 0) return t.why === 'off' ? 'skip' : 'none';
+  if (sets < t.solid) return 'under';
+  if (sets < t.high) return 'solid';
+  if (sets <= t.over) return 'good';
   return 'over';
 }
 
@@ -898,12 +944,12 @@ function suggestFor(data, name, gym, date, excludeId, setsBeforeNow) {
 
 /* ---------- exercises worth adding today ----------
    Looks at hard sets per muscle over the past 7 days plus what's already planned,
-   finds muscles this kind of day trains that are short of 12 sets, and suggests an
+   finds muscles this kind of day trains that are below the Low line for your plan, and suggests an
    exercise you've done before for each (or a standard one if you haven't). Lifts
    that have plateaued get a swap suggestion. */
 const DAY_MUSCLES = {
   Chest: ['chest', 'shoulders', 'triceps'], Back: ['back', 'biceps', 'forearms'],
-  Legs: ['quads', 'hamstrings', 'glutes', 'calves'], Upper: ['chest', 'back', 'shoulders', 'biceps', 'triceps']
+  Legs: ['quads', 'hamstrings', 'glutes', 'calves'], Upper: ['chest', 'back', 'shoulders', 'biceps', 'triceps', 'forearms']
 };
 function mainMuscle(data, name) {
   const m = Object.entries(musclesOf(data, name)).sort((a, b) => b[1] - a[1])[0];
@@ -942,20 +988,21 @@ function suggestExercises(data, plan) {
     out.push({ kind: 'swap', index: i, from: name, name: alt.name, known: alt.known, why: name + ' hasn\'t improved in ' + st.sessions + ' sessions. A different exercise for the same muscle can get you moving again.' });
   });
   // muscles in the low zone (under 5 hard sets) this week
-  muscles.map(m => ({ m, have: vol[m] })).filter(x => x.have < VOLUME_SOLID)
+  const tg = muscleTargets(data);
+  muscles.map(m => ({ m, have: vol[m] })).filter(x => tg[x.m].why !== 'off' && x.have < tg[x.m].solid)
     .sort((a, b) => a.have - b.have)
     .forEach(({ m, have }) => {
       if (out.length >= 4) return;
       const already = plan.exercises.findIndex(e => mainMuscle(data, e.name) === m);
       if (already >= 0) {
         const nm = canon(data, plan.exercises[already].name);
-        out.push({ kind: 'set', index: already, muscle: m, name: nm, known: true, why: MUSCLES[m].name + ': ' + fmtNum(Math.round(have * 2) / 2) + ' hard sets in the past 7 days, counting today\'s plan. 5+ keeps it growing.' });
+        out.push({ kind: 'set', index: already, muscle: m, name: nm, known: true, why: MUSCLES[m].name + ': ' + fmtNum(Math.round(have * 2) / 2) + ' hard sets in the past 7 days, counting today\'s plan. ' + tg[m].solid + '+ fits your plan.' });
         return;
       }
       const alt = pick(m);
       if (!alt) return;
       used.add(alt.name);
-      out.push({ kind: 'add', muscle: m, name: alt.name, known: alt.known, why: MUSCLES[m].name + ': ' + fmtNum(Math.round(have * 2) / 2) + ' hard sets in the past 7 days, counting today\'s plan. 5+ keeps it growing.' });
+      out.push({ kind: 'add', muscle: m, name: alt.name, known: alt.known, why: MUSCLES[m].name + ': ' + fmtNum(Math.round(have * 2) / 2) + ' hard sets in the past 7 days, counting today\'s plan. ' + tg[m].solid + '+ fits your plan.' });
     });
   return out.slice(0, 4);
 }
