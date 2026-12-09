@@ -408,3 +408,11 @@ details.howto li b { color: var(--text); }
   .mrow { grid-template-columns: 84px 1fr 34px 88px; gap: 8px; padding: 6px 4px; }
   .mstat { font-size: 12px; }
 }
+
+/* exercises table: muscles each exercise counts toward */
+.countscell { min-width: 180px; }
+.mchip { display: inline-block; padding: 2px 8px; margin: 0 4px 4px 0; border-radius: 999px; font-size: 12.5px; font-weight: 700; background: var(--surface-3); color: var(--text); border: 1px solid var(--line-2); }
+.mchip.half { background: transparent; color: var(--muted); border-style: dashed; }
+.mwarn { color: var(--warn); font-weight: 700; font-size: 13px; }
+.mnote { color: var(--faint); font-size: 13px; }
+tr.unknown td { background: var(--warn-bg); }

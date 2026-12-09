@@ -40,9 +40,9 @@ function fmtDate(iso, withYear) {
 function loadData() {
   try {
     const d = JSON.parse(localStorage.getItem(STORE_KEY));
-    if (d && Array.isArray(d.workouts)) return { workouts: d.workouts, aliases: d.aliases || {}, muscles: d.muscles || {} };
+    if (d && Array.isArray(d.workouts)) return { workouts: d.workouts, aliases: d.aliases || {}, muscles: d.muscles || {}, targets: d.targets || {} };
   } catch (e) { /* fall through to empty */ }
-  return { workouts: [], aliases: {}, muscles: {} };
+  return { workouts: [], aliases: {}, muscles: {}, targets: {} };
 }
 function saveData(data) { localStorage.setItem(STORE_KEY, JSON.stringify(data)); }
 function loadDraft() { try { return JSON.parse(localStorage.getItem(DRAFT_KEY)); } catch (e) { return null; } }
@@ -69,6 +69,7 @@ function registerName(data, name) { const k = nameKey(name); if (k && !data.alia
 function mergeNames(data, fromName, toName) {
   for (const k in data.aliases) if (data.aliases[k] === fromName) data.aliases[k] = toName;
   delete data.muscles[fromName];
+  if (data.targets) delete data.targets[fromName];
 }
 function allExerciseNames(data) {
   const set = new Set();
@@ -78,7 +79,10 @@ function allExerciseNames(data) {
 
 /* ---------- muscle groups ---------- */
 function guessMuscle(name) {
+  const hit = lookupExercise(name);
+  if (hit) return hit.group;
   const n = name.toLowerCase();
+  for (const [re, m] of MUSCLE_RULES) if (re.test(n)) return groupOfMap(m);
   if (/squat|hack|leg press|leg curl|leg ext|calf|calves|lunge|rdl|romanian|hamstring|quad|glute|hip thrust|adduct|abduct|step.?up/.test(n)) return 'legs';
   if (/lat(eral)? raise|lateral|shoulder|overhead|ohp|military|rear delt|reverse fl|face pull|front raise|upright row|arnold/.test(n)) return 'shoulders';
   if (/curl|tricep|pushdown|push-down|skull|wrist|preacher|hammer|kickback/.test(n)) return 'arms';
@@ -86,7 +90,11 @@ function guessMuscle(name) {
   if (/bench|chest|pec|fly|flies|incline|decline|press|push ?up|dip/.test(n)) return 'chest';
   return 'other';
 }
-function muscleOf(data, name) { const c = canon(data, name); return data.muscles[c] || guessMuscle(c); }
+function muscleOf(data, name) {
+  const c = canon(data, name);
+  if (data.targets && data.targets[c]) return MUSCLE_GROUP[data.targets[c]];
+  return data.muscles[c] || guessMuscle(c);
+}
 
 /* sets that actually have numbers in them */
 function realSets(ex) { return ex.sets.filter(s => s.weight != null || s.reps != null); }
@@ -305,50 +313,114 @@ const MUSCLES = {
   biceps:     { name: 'Biceps' },
   triceps:    { name: 'Triceps' },
   forearms:   { name: 'Forearms' },
+  abs:        { name: 'Abs' },
   quads:      { name: 'Quads' },
   hamstrings: { name: 'Hamstrings' },
   glutes:     { name: 'Glutes' },
   calves:     { name: 'Calves' }
 };
-const MUSCLE_ORDER = ['chest', 'shoulders', 'back', 'biceps', 'triceps', 'forearms', 'quads', 'hamstrings', 'glutes', 'calves'];
+const MUSCLE_ORDER = ['chest', 'shoulders', 'back', 'biceps', 'triceps', 'forearms', 'abs', 'quads', 'hamstrings', 'glutes', 'calves'];
+/* which calendar color group each muscle belongs to */
+const MUSCLE_GROUP = {
+  chest: 'chest', shoulders: 'shoulders', back: 'back', biceps: 'arms', triceps: 'arms', forearms: 'arms',
+  abs: 'other', quads: 'legs', hamstrings: 'legs', glutes: 'legs', calves: 'legs'
+};
 const VOLUME_LOW = 12, VOLUME_HIGH = 20;
 
-/* which muscles an exercise trains: 1 = main mover, 0.5 = helps */
+/* ---------- matching a typed name to the exercise database ----------
+   Both sides are reduced to the same words ("DB" = dumbbell, "pull-ups" = pullup,
+   plurals dropped, "cable"/"machine" ignored), then the database name with the
+   most words that all appear in the typed name wins:
+   "Single Arm Reverse Flies" -> Reverse Fly, "Incline DB Bench" -> Incline Bench. */
+const DB_FILLER = new Set(['cable', 'machine', 'the', 'a', 'with', 'on', 'of', 'and', 'weighted', 'warmup', 'set']);
+function exWords(name) {
+  let n = ' ' + String(name).toLowerCase().replace(/[^a-z0-9 ]+/g, ' ') + ' ';
+  n = n.replace(/\b(pull|chin|push|sit|press)\s?ups?\b/g, '$1up')
+    .replace(/\bpull\s?downs?\b/g, 'pulldown').replace(/\bpush\s?downs?\b/g, 'pushdown')
+    .replace(/\bskull\s?crushers?\b/g, 'skullcrusher').replace(/\bt\s?bar\b/g, 'tbar')
+    .replace(/\bez\s?bar\b/g, 'ez').replace(/\b(db|dbs|dumbells?|dumbbells?)\b/g, 'dumbbell')
+    .replace(/\b(bb)\b/g, 'barbell').replace(/\b(kb)\b/g, 'kettlebell')
+    .replace(/\b(one|1)\s?arm(ed)?\b/g, 'single arm').replace(/\b(one|1)\s?leg(ged)?\b/g, 'single leg')
+    .replace(/\b(flies|flyes|flys)\b/g, 'fly').replace(/\bcalves\b/g, 'calf').replace(/\bext\b/g, 'extension')
+    .replace(/\btris\b/g, 'tricep').replace(/\bbis\b/g, 'bicep').replace(/\bdelts?\b/g, 'delt');
+  return n.split(/\s+/).filter(w => w && !DB_FILLER.has(w)).map(w => {
+    if (/(ch|sh|x)es$/.test(w)) return w.slice(0, -2);
+    if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss')) return w.slice(0, -1);
+    return w;
+  });
+}
+function groupOfMap(m, fallback) {
+  const top = Object.entries(m).sort((a, b) => b[1] - a[1])[0];
+  return top ? MUSCLE_GROUP[top[0]] : (fallback || 'other');
+}
+let DB_INDEX = null;
+function dbIndex() {
+  if (DB_INDEX) return DB_INDEX;
+  const db = (typeof EXERCISE_DB !== 'undefined') ? EXERCISE_DB
+    : (typeof require !== 'undefined' ? require('./exercises.js').EXERCISE_DB : []);
+  DB_INDEX = [];
+  db.forEach(e => {
+    const group = e.group || groupOfMap(e.muscles);
+    e.names.forEach(n => DB_INDEX.push({ words: [...new Set(exWords(n))], name: n, muscles: e.muscles, group }));
+  });
+  return DB_INDEX;
+}
+const LOOKUP_CACHE = {};
+/* -> { name, muscles, group } from the database, or null if nothing matches */
+function lookupExercise(name) {
+  const key = String(name).toLowerCase();
+  if (key in LOOKUP_CACHE) return LOOKUP_CACHE[key];
+  const have = new Set(exWords(name));
+  let best = null;
+  dbIndex().forEach(e => {
+    if (!e.words.length || !e.words.every(w => have.has(w))) return;
+    if (!best || e.words.length > best.words.length) best = e;
+  });
+  return (LOOKUP_CACHE[key] = best ? { name: best.name, muscles: best.muscles, group: best.group } : null);
+}
+
+/* keyword fallback for names the database doesn't know (and typos) */
 const MUSCLE_RULES = [
   [/calf|calves/, { calves: 1 }],
   [/leg curl|hamstring|nordic/, { hamstrings: 1 }],
-  [/rdl|romanian|stiff.?leg|good ?morning/, { hamstrings: 1, glutes: 0.5 }],
-  [/leg ext/, { quads: 1 }],
-  [/hip thrust|glute|abduct|kickback.*glute/, { glutes: 1, hamstrings: 0.5 }],
-  [/squat|hack|leg press|lunge|step.?up|pendulum/, { quads: 1, glutes: 0.5 }],
-  [/deadlift/, { glutes: 1, hamstrings: 0.5, back: 0.5 }],
-  [/wrist|forearm|farmer/, { forearms: 1 }],
+  [/rdl|romanian|stiff.?leg/, { hamstrings: 1, glutes: 0.5 }],
+  [/leg ext|quad/, { quads: 1 }],
+  [/hip thrust|glute|abduct/, { glutes: 1 }],
+  [/squat|hack|leg press|lunge|step.?up/, { quads: 1, glutes: 0.5 }],
+  [/deadlift/, { glutes: 1, hamstrings: 0.5, quads: 0.5, back: 0.5 }],
+  [/wrist|forearm|farmer|gripper/, { forearms: 1 }],
   [/reverse curl|hammer/, { biceps: 1, forearms: 0.5 }],
-  [/tricep|pushdown|push-down|skull|overhead ext|kickback|jm press/, { triceps: 1 }],
-  [/curl|preacher/, { biceps: 1 }],
+  [/tri(cep)?|pushdown|push-down|skull|kickback/, { triceps: 1 }],
+  [/curl|preacher|bicep/, { biceps: 1 }],
   [/lat(eral)? raise|lateral|front raise|upright row/, { shoulders: 1 }],
   [/reverse fl|rear delt|face pull/, { shoulders: 1, back: 0.5 }],
-  [/overhead|shoulder press|ohp|military|arnold/, { shoulders: 1, triceps: 0.5 }],
+  [/overhead|shoulder|ohp|military|arnold/, { shoulders: 1, triceps: 0.5 }],
   [/pulldown|pull-down|pull ?up|chin ?up/, { back: 1, biceps: 0.5 }],
-  [/row/, { back: 1, biceps: 0.5 }],
-  [/pullover|lats?\b|back ext/, { back: 1 }],
-  [/fly|flies|pec dec|pec deck|crossover/, { chest: 1 }],
+  [/row/, { back: 1, biceps: 0.5, shoulders: 0.5 }],
+  [/pullover|lats?\b|back ext|shrug|trap/, { back: 1 }],
+  [/crunch|sit ?up|plank|ab\b|abs\b|core|oblique|leg raise|knee raise/, { abs: 1 }],
+  [/fly|flies|pec|crossover/, { chest: 1 }],
   [/dip/, { chest: 1, triceps: 0.5, shoulders: 0.5 }],
-  [/bench|chest|pec|incline|decline|press|push ?up/, { chest: 1, triceps: 0.5, shoulders: 0.5 }]
+  [/bench|chest|incline|decline|press|push ?up/, { chest: 1, triceps: 0.5, shoulders: 0.5 }]
 ];
 const GROUP_FALLBACK = {
   chest: { chest: 1 }, back: { back: 1 }, shoulders: { shoulders: 1 },
   arms: { biceps: 0.5, triceps: 0.5 }, legs: { quads: 0.5, hamstrings: 0.5 }, other: {}
 };
-function musclesOf(data, name) {
+/* -> { muscles, source: 'you' | 'database' | 'keywords' | 'group' | 'none', match } */
+function muscleInfo(data, name) {
   const c = canon(data, name);
-  const group = muscleOf(data, c);
-  // if you moved an exercise to a different group on the Exercises page, trust that
-  if (data.muscles[c] && data.muscles[c] !== guessMuscle(c)) return GROUP_FALLBACK[group] || {};
+  const t = data.targets && data.targets[c];
+  if (t) return { muscles: { [t]: 1 }, source: 'you' };
+  // an older calendar-group choice from the Exercises page that disagrees with the guess
+  if (data.muscles[c] && data.muscles[c] !== guessMuscle(c)) return { muscles: GROUP_FALLBACK[data.muscles[c]] || {}, source: 'group' };
+  const hit = lookupExercise(c);
+  if (hit) return { muscles: hit.muscles, source: 'database', match: hit.name };
   const n = c.toLowerCase();
-  for (const [re, m] of MUSCLE_RULES) if (re.test(n)) return m;
-  return GROUP_FALLBACK[group] || {};
+  for (const [re, m] of MUSCLE_RULES) if (re.test(n)) return { muscles: m, source: 'keywords' };
+  return { muscles: {}, source: 'none' };
 }
+function musclesOf(data, name) { return muscleInfo(data, name).muscles; }
 
 /* a "hard" set: logged RIR of 4 or less, or (no RIR written) at least 80% of
    that exercise's top weight that day - lighter un-rated sets read as warm-ups */
@@ -429,4 +501,4 @@ function sessionsFor(data, name, gym) {
 }
 
 /* Node test hook */
-if (typeof module !== 'undefined') module.exports = { musclesOf, hardSets, muscleVolume, volumeZone, weekStart, MUSCLE_ORDER, blendColor, GROUPS, FULL_BODY_COLOR, parseNotes, dayInfo, nameKey, canon, registerName, guessMuscle, compareSet, setText };
+if (typeof module !== 'undefined') module.exports = { muscleInfo, lookupExercise, exWords, MUSCLE_GROUP, musclesOf, hardSets, muscleVolume, volumeZone, weekStart, MUSCLE_ORDER, blendColor, GROUPS, FULL_BODY_COLOR, parseNotes, dayInfo, nameKey, canon, registerName, guessMuscle, compareSet, setText };

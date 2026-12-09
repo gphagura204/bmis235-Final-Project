@@ -500,7 +500,7 @@ const ZONE_LABEL = { none: 'Not trained', under: '▼ Under', good: '✓ In rang
 const BODY_FRONT = [
   [null, '<ellipse cx="100" cy="28" rx="15" ry="18"/>'],
   [null, '<path d="M92 44h16l2 16H90z"/>'],
-  [null, '<rect x="82" y="106" width="36" height="58" rx="10"/>'],
+  ['abs', '<rect x="82" y="106" width="36" height="58" rx="10"/>'],
   [null, '<rect x="76" y="164" width="48" height="24" rx="9"/>'],
   ['shoulders', '<ellipse cx="65" cy="74" rx="14" ry="13" MIRROR/>'],
   ['chest', '<path d="M99 64v38c-9 5-22 4-29-4-5-8-3-24 5-32 7-5 16-5 24-2z" MIRROR/>'],
@@ -982,19 +982,41 @@ function initImport() {
     const rows = names.map(n => {
       const used = data.workouts.filter(w => w.exercises.some(ex => canon(data, ex.name) === n));
       const variants = [...new Set(data.workouts.flatMap(w => w.exercises.map(ex => cleanName(ex.name))).filter(r => canon(data, r) === n && r !== n))];
-      const g = muscleOf(data, n);
-      return '<tr data-name="' + esc(n) + '"><td><b>' + esc(n) + '</b>' + (variants.length ? '<div class="variants">Also written: ' + variants.map(esc).join(', ') + '</div>' : '') + '</td>' +
+      const info = muscleInfo(data, n);
+      const counts = Object.entries(info.muscles).sort((a, b) => b[1] - a[1])
+        .map(([m, k]) => '<span class="mchip' + (k < 1 ? ' half' : '') + '">' + MUSCLES[m].name + (k < 1 ? ' ½' : '') + '</span>').join('');
+      const how = {
+        you: 'You picked this',
+        database: 'Matched: ' + esc(info.match || ''),
+        keywords: 'Guessed from the name',
+        group: 'From the group you picked earlier',
+        none: ''
+      }[info.source];
+      const countsCell = info.source === 'none'
+        ? '<span class="mwarn">Not recognized. Pick its main muscle →</span>'
+        : (counts || '<span class="mnote">Not on the body diagram</span>') + (how ? '<div class="variants">' + how + '</div>' : '');
+      const cur = (data.targets || {})[n] || '';
+      const pick = '<select data-target aria-label="Main muscle for ' + esc(n) + '"><option value="">' + (info.source === 'none' ? 'Pick…' : 'Automatic') + '</option>' +
+        MUSCLE_ORDER.map(m => '<option value="' + m + '"' + (m === cur ? ' selected' : '') + '>' + MUSCLES[m].name + '</option>').join('') + '</select>';
+      return '<tr data-name="' + esc(n) + '"' + (info.source === 'none' ? ' class="unknown"' : '') + '><td><b>' + esc(n) + '</b>' + (variants.length ? '<div class="variants">Also written: ' + variants.map(esc).join(', ') + '</div>' : '') + '</td>' +
         '<td>' + used.length + '</td>' +
-        '<td><select data-muscle aria-label="Muscle group for ' + esc(n) + '">' + GROUP_ORDER.map(k => '<option value="' + k + '"' + (k === g ? ' selected' : '') + '>' + GROUPS[k].label + '</option>').join('') + '</select></td>' +
+        '<td class="countscell">' + countsCell + '</td>' +
+        '<td>' + pick + '</td>' +
         '<td><select data-merge aria-label="Merge ' + esc(n) + ' into"><option value="">—</option>' + names.filter(x => x !== n).map(x => '<option value="' + esc(x) + '">' + esc(x) + '</option>').join('') + '</select></td></tr>';
     }).join('');
-    exTable.innerHTML = '<table class="extable"><thead><tr><th>Exercise</th><th>Workouts</th><th>Muscle group</th><th>Same exercise as…</th></tr></thead><tbody>' + rows + '</tbody></table>';
+    exTable.innerHTML = '<table class="extable"><thead><tr><th>Exercise</th><th>Workouts</th><th>Counts toward</th><th>Main muscle</th><th>Same exercise as…</th></tr></thead><tbody>' + rows + '</tbody></table>';
   }
   exTable.addEventListener('change', e => {
     const tr = e.target.closest('tr[data-name]');
     if (!tr) return;
     const name = tr.dataset.name;
-    if (e.target.matches('[data-muscle]')) { data.muscles[name] = e.target.value; saveData(data); }
+    if (e.target.matches('[data-target]')) {
+      const v = e.target.value;
+      data.targets = data.targets || {};
+      if (v) data.targets[name] = v; else delete data.targets[name];
+      delete data.muscles[name]; // the old calendar-group pick is replaced by this
+      saveData(data); renderExercises();
+    }
     if (e.target.matches('[data-merge]') && e.target.value) {
       if (confirm('Merge "' + name + '" into "' + e.target.value + '"? Their history will show as one exercise.')) {
         mergeNames(data, name, e.target.value); saveData(data);
@@ -1021,7 +1043,7 @@ function initImport() {
       const d = JSON.parse(txt);
       if (!d || !Array.isArray(d.workouts)) throw new Error('bad');
       if (!confirm('Replace everything here with the ' + d.workouts.length + ' workouts in this backup?')) return;
-      data = { workouts: d.workouts, aliases: d.aliases || {}, muscles: d.muscles || {} };
+      data = { workouts: d.workouts, aliases: d.aliases || {}, muscles: d.muscles || {}, targets: d.targets || {} };
       saveData(data); renderExercises();
       bmsg.innerHTML = msgHTML('Restored ' + d.workouts.length + ' workouts.');
     }).catch(() => { bmsg.innerHTML = msgHTML('That file isn\'t a Lift Log backup.', true); });
