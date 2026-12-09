@@ -35,7 +35,7 @@ function gymEditorHTML() {
       (i > 0 ? '<button type="button" class="linkbtn" data-act="gym-main" data-i="' + i + '">Make main</button>' : '') +
       (list.length > 1 && !n ? '<button type="button" class="linkbtn danger" data-act="gym-del" data-i="' + i + '">Remove</button>' : '') + '</li>';
   }).join('');
-  return '<div class="gymedit"><p class="hint">Name the gyms you train at. Different gyms have different machines, so each lift is only compared with the same gym. Your main gym gets no tag; others are tagged on the calendar.</p>' +
+  return '<div class="gymedit"><p class="hint">Different gyms have different machines, so each lift is only compared within the same gym. Your main gym is the default; others get a tag on the calendar.</p>' +
     '<ul>' + rows + '</ul>' +
     '<div class="addex"><input id="newGym" maxlength="24" placeholder="New gym name" aria-label="New gym name">' +
     '<button type="button" class="btn ghost" data-act="gym-add">+ Add gym</button></div>' +
@@ -66,7 +66,7 @@ function initLog() {
   const editId = params.get('edit');
   if (editId) {
     const w = data.workouts.find(x => x.id === editId);
-    if (w && (!draft || draft.id === editId || confirm('You have an unsaved workout in progress. Replace it with the one you chose to edit?'))) {
+    if (w && (!draft || draft.id === editId || confirm('You have an unsaved workout in progress. Replace it with this one?'))) {
       draft = workoutToDraft(w);
       saveDraft(draft);
     }
@@ -170,7 +170,7 @@ function initLog() {
     ).join('');
     return flash +
       '<section class="block"><h2>Start a workout</h2>' +
-      '<p class="lead">Pick a day. Your exercises load from last time, with those numbers next to every set.</p>' +
+      '<p class="lead">Pick a day. Your last one loads, with last time\'s numbers beside every set.</p>' +
       (data.workouts.length ? weekGoalHTML(data) : '') +
       '<div class="row">' +
       '<label class="field">Date <input type="date" id="startDate" value="' + (startDateVal || todayISO()) + '"></label>' +
@@ -214,7 +214,7 @@ function initLog() {
       '<details class="pastebox"' + (pasteMsg ? ' open' : '') + '><summary>Paste or type from your notes</summary>' +
       '<textarea id="pasteNotes" rows="4" placeholder="Bench Press 165x8, 175x6 RIR 0&#10;Pec Deck: 130 for 12; 145 for 8&#10;Incline DB Press&#10;SET 1; 55s for 10 reps RIR 1"></textarea>' +
       '<div class="row"><button type="button" class="btn ghost" data-act="paste">Add to workout</button>' + (pasteMsg ? '<span class="variants" id="pasteMsg">' + pasteMsg + '</span>' : '') + '</div>' +
-      '<p class="hint">One exercise per line with its sets after it, or the same format as your notes. Sets you paste count as done; an exercise already in the workout keeps its finished sets.</p></details>' +
+      '<p class="hint">Write it like your notes: an exercise name, then its sets (<code>135x8 RIR 1</code>). Pasted sets count as done.</p></details>' +
       '<div class="savebar">' +
       '<span class="labelpill" id="labelPill">' + esc(info.label || 'Empty') + '</span>' +
       '<span class="savecount" id="saveCount">' + c.done + ' of ' + c.total + ' sets done</span>' +
@@ -584,7 +584,7 @@ function initCalendar() {
     const z = { chest: 0, back: 0, legs: 0, shoulders: 0, arms: 0, other: 0 };
     const key = [['Chest', { chest: 1 }], ['Back', { back: 1 }], ['Legs', { legs: 1 }], ['Arms', { arms: 1 }], ['Shoulders', { shoulders: 1 }]];
     document.getElementById('legend').innerHTML = key.map(([n, c]) => '<span><i style="background:' + blendColor(Object.assign({}, z, c)) + '"></i>' + n + '</span>').join('') +
-      '<span class="dgym">Mixed days blend like paint. Click a day for the breakdown.</span>';
+      '<span class="dgym">Mixed days blend the colors.</span>';
     renderDetail();
   }
 
@@ -594,7 +594,7 @@ function initCalendar() {
       return;
     }
     const list = selected ? data.workouts.filter(w => w.date === selected) : [];
-    if (!list.length) { detail.innerHTML = '<p class="lead" style="margin:0">Click a gym day to see that workout.</p>'; return; }
+    if (!list.length) { detail.innerHTML = '<p class="lead" style="margin:0">Click a gym day to see its workout.</p>'; return; }
     detail.innerHTML = list.map(w => {
       const info = dayInfo(data, w);
       const exs = w.exercises.map(ex => '<li>' + groupTag(muscleOf(data, ex.name)) + ' <b>' + esc(canon(data, ex.name)) + '</b>' +
@@ -806,8 +806,8 @@ function initBalance() {
     const inProgress = state.span === 1 && state.week === thisWeek ? ' <span class="muted">This week isn\'t over yet.</span>' : '';
     const gymDays = new Set(data.workouts.filter(w => w.date >= from && w.date <= to).map(w => w.date)).size;
     const per = planDays(data, 'week').length, perMax = per + planDays(data, 'bonus').length;
-    const attend = per ? '<span class="balattend">Gym ' + gymDays + ' day' + (gymDays === 1 ? '' : 's') + (state.span > 1 ? ' in these ' + state.span + ' weeks' : ' this week') +
-      ' · your plan is ' + (perMax > per ? (per * state.span) + '–' + (perMax * state.span) : per * state.span) + (gymDays < per * state.span ? '. Missed days are the main reason muscles read Low.' : '.') + '</span>' : '';
+    const attend = per ? '<span class="balattend">' + gymDays + ' gym day' + (gymDays === 1 ? '' : 's') + (state.span > 1 ? ' in these ' + state.span + ' weeks' : ' this week') +
+      ' · your plan: ' + (perMax > per ? (per * state.span) + '–' + (perMax * state.span) : per * state.span) + (gymDays < per * state.span ? '. Missed days are the main reason for Low.' : '.') + '</span>' : '';
     document.getElementById('balSummary').innerHTML = (n('none') + n('skip') === MUSCLE_ORDER.length
       ? 'No hard sets logged ' + (state.span === 1 ? 'this week.' : 'in these 4 weeks.')
       : parts.join(' · ') + (state.span > 1 ? ' <span class="muted">(average per week)</span>' : '')) + inProgress + attend;
@@ -840,7 +840,7 @@ function initBalance() {
       Object.entries(opts).map(([k, lab]) => '<button type="button" data-plan="' + name + '" data-v="' + k + '" aria-pressed="' + (k === cur) + '">' + lab + '</button>').join('') + '</div>';
     box.innerHTML = '<details' + (open ? ' open' : '') + '><summary><span class="plabel">Your plan</span> <b>' + esc(planSummary(data)) + '</b> <span class="pchange">Change</span></summary>' +
       '<div class="planform">' +
-      '<p class="muted">Set which days you aim for each week. It sets your weekly goal on the Log and Calendar pages and which muscles you\'re expected to train. The Low/Solid/High ranges stay the same for everyone, because they come from the research.</p>' +
+      '<p class="muted">Pick the days you aim for each week. This sets your weekly goal and which muscles you\'re expected to train. The Low/Solid/High ranges don\'t change; they come from research.</p>' +
       DAY_TYPES.map(t => '<div class="prow"><span>' + t + ' day</span>' + seg(t, PLAN_LEVELS, data.plan.days[t]) + '</div>').join('') +
       '</div></details>';
   }
@@ -960,7 +960,7 @@ function initProgress() {
     const liftBtn = r => '<button type="button" class="rc-lift" data-lift="' + esc(r.name) + '" data-gym="' + esc(r.gym) + '">' + esc(r.name) + '</button>' + (isMainGym(data, r.gym) ? '' : ' ' + gymPill(data, r.gym));
     const setTxt = r => { const st = r.best.best; return fmtNum(st.weight) + (st.perDB ? 's' : '') + ' × ' + st.reps; };
     const more = (list, n) => list.length > n ? ' <span class="variants">and ' + (list.length - n) + ' more</span>' : '';
-    if (!daysNow) { recapEl.innerHTML = '<p class="msg">No workouts in the last ' + label + '. Log one and this fills in.</p>'; return; }
+    if (!daysNow) { recapEl.innerHTML = '<p class="msg">No workouts in the last ' + label + '. Log one and this fills in.</p>'; document.getElementById('recapMini').textContent = ''; return; }
     const cnt = k => rows.filter(r => r.kind === k).length;
     const diff = daysNow - daysPrev;
     let html = '<p class="rc-head">In the last ' + label + ' you trained <b>' + daysNow + ' day' + (daysNow === 1 ? '' : 's') + '</b>' +
@@ -976,7 +976,7 @@ function initProgress() {
     const downs = rows.filter(r => r.kind === 'down').sort((a, b) => a.delta / a.prevBest - b.delta / b.prevBest);
     if (downs.length) html += '<li class="rc-down"><span class="rc-ic">▼</span><div><b>Down vs the ' + label + ' before</b> · ' +
       downs.slice(0, 4).map(r => liftBtn(r) + ' <span class="down">' + r.delta + ' lb</span>').join(' · ') + more(downs, 4) +
-      '<p class="hint">One off day is normal. If it keeps dropping, check sleep, food and how hard the sessions before it were.</p></div></li>';
+      '<p class="hint">One off day is normal. If it keeps dropping, check sleep, food and recovery.</p></div></li>';
     const stalls = rows.filter(r => r.stall && !r.pr && r.kind !== 'down' && r.kind !== 'back');
     if (stalls.length) html += '<li class="rc-stall"><span class="rc-ic">⏸</span><div><b>Stalled</b> (no progress in ' + STALL_SESSIONS + ' sessions) · ' +
       stalls.slice(0, 4).map(liftBtn).join(' · ') + more(stalls, 4) +
@@ -988,10 +988,23 @@ function initProgress() {
     if (fresh.length) html += '<li class="rc-new"><span class="rc-ic">+</span><div><b>New this stretch</b> · ' + fresh.slice(0, 4).map(liftBtn).join(' · ') + more(fresh, 4) +
       '<p class="hint">Not done in the ' + label + ' before, so nothing to compare with yet.</p></div></li>';
     recapEl.innerHTML = html + '</ul>';
+    document.getElementById('recapMini').innerHTML = '<span class="up">▲ ' + cnt('up') + '</span> <span class="down">▼ ' + cnt('down') + '</span>' + (prs.length ? ' <span>★ ' + prs.length + '</span>' : '');
   }
+  function setRecapOpen(open) {
+    const blk = document.getElementById('recapBlock'); if (!blk) return;
+    blk.classList.toggle('closed', !open);
+    document.getElementById('recapToggle').setAttribute('aria-expanded', open);
+    document.getElementById('recapBody').hidden = !open;
+    document.getElementById('recapSpan').hidden = !open;
+  }
+  setRecapOpen(localStorage.getItem('liftlog.recapClosed') !== '1');
   document.getElementById('recapBlock')?.addEventListener('click', e => {
     const sp = e.target.closest('[data-recap]');
     if (sp) { recapSpan = sp.dataset.recap; localStorage.setItem('liftlog.recap', recapSpan); renderRecap(); return; }
+    if (e.target.closest('#recapToggle')) {
+      const open = document.getElementById('recapBlock').classList.contains('closed');
+      localStorage.setItem('liftlog.recapClosed', open ? '0' : '1'); setRecapOpen(open); return;
+    }
     const b = e.target.closest('.rc-lift');
     if (!b) return;
     state.name = b.dataset.lift; state.gym = b.dataset.gym; state.active = null; renderAll();
@@ -1290,7 +1303,7 @@ function initImport() {
     const r = parseNotes(text, year, gymsOf(data));
     const out = document.getElementById('importMsg');
     if (!r.workouts.length) {
-      out.innerHTML = msgHTML('I couldn\'t find any workouts. Each day needs to start with a date like "Nov 16:".', true);
+      out.innerHTML = msgHTML('No workouts found. Each day needs to start with a date like "Nov 16:".', true);
       reviewBlock.hidden = true; return;
     }
     r.workouts.forEach(w => {
@@ -1301,8 +1314,8 @@ function initImport() {
     parsed = r; reviewAll = false;
     const flagged = r.workouts.reduce((n, w) => n + w.exercises.reduce((k, ex) => k + ex.sets.filter(s => s.flag).length, 0), 0);
     const atGym = {}; r.workouts.forEach(w => { atGym[w.gym] = (atGym[w.gym] || 0) + 1; });
-    const gymNote = Object.keys(atGym).length > 1 ? ' Gyms: ' + Object.entries(atGym).map(([g, n]) => esc(g) + ' (' + n + ')').join(', ') + '. Notes that don\'t name a gym go to ' + esc(gymsOf(data)[0]) + '; change any below.' : '';
-    out.innerHTML = msgHTML('Found ' + r.workouts.length + ' workouts' + (flagged ? ', with ' + flagged + ' set' + (flagged > 1 ? 's' : '') + ' to check' : '') + '. Look them over below, then save.' + gymNote);
+    const gymNote = Object.keys(atGym).length > 1 ? ' Gyms: ' + Object.entries(atGym).map(([g, n]) => esc(g) + ' (' + n + ')').join(', ') + '. Days without a gym name go to ' + esc(gymsOf(data)[0]) + '.' : '';
+    out.innerHTML = msgHTML('Found ' + r.workouts.length + ' workout' + (r.workouts.length === 1 ? '' : 's') + (flagged ? ' (' + flagged + ' set' + (flagged > 1 ? 's' : '') + ' to check)' : '') + '. Look them over below, then save.' + gymNote);
     renderReview();
     reviewBlock.hidden = false;
     reviewBlock.scrollIntoView({ behavior: 'smooth' });
@@ -1523,7 +1536,7 @@ function initImport() {
   if (!main) return;
   const bar = document.createElement('div');
   bar.className = 'demobar';
-  bar.innerHTML = '<span><b>You\'re looking at sample workouts</b> so you can see how Lift Log works. They\'re made up, and they disappear as soon as you log or import your own.</span>' +
+  bar.innerHTML = '<span><b>You\'re looking at sample workouts</b> so you can see how Lift Log works. They disappear as soon as you log or import your own.</span>' +
     '<button type="button" class="btn ghost small" id="demoClear">Clear samples</button>';
   main.prepend(bar);
   bar.querySelector('#demoClear').onclick = () => { leaveDemo(data); saveData(data); saveDraft(null); location.reload(); };
@@ -1540,6 +1553,7 @@ const TIPS = [
   ['nav.menu a[href="progress.html"]', 'Muscle balance and a graph for every lift'],
   ['nav.menu a[href="import.html"]', 'Paste in your notes, check exercise names, back up'],
   ['#prevMonth', 'Previous month'], ['#nextMonth', 'Next month'],
+  ['#recapToggle', 'Hide or show this summary'], ['.recap-mini', 'This stretch: lifts up ▲, down ▼, new bests ★'],
   ['#monthPick', 'Jump to any month and year'],
   ['[data-range]', 'How far back the chart goes'],
   ['#prevWeek', 'Earlier week'], ['#nextWeek', 'Later week'],

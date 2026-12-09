@@ -1122,7 +1122,7 @@ function suggestFor(data, name, gym, date, excludeId, setsBeforeNow) {
   let note;
   if (mode === 'return') note = 'First time in ' + Math.round(gap / 7) + ' weeks, so start about 10% lighter and build back up.';
   else if (mode === 'later') note = 'This comes ' + shift + ' sets later in the workout than last time, so you\'ll be more tired. Matching last time is a win' + (shift >= 12 ? '; one rep fewer is fine.' : '.');
-  else if (mode === 'stall') note = 'No progress in your last ' + stall.sessions + ' sessions. Added one more set, since extra volume can break a plateau.';
+  else if (mode === 'stall') note = 'Stuck for ' + stall.sessions + ' sessions, so one set was added. Extra volume can break a plateau.';
   else {
     const parts = [];
     if (up) parts.push('more weight on ' + up + (up > 1 ? ' sets' : ' set') + ' where you had 3+ reps left');
@@ -1190,7 +1190,7 @@ function suggestExercises(data, plan) {
     const alt = pick(m, name);
     if (!alt) return;
     used.add(alt.name);
-    out.push({ kind: 'swap', index: i, from: name, name: alt.name, known: alt.known, why: name + ' hasn\'t improved in ' + st.sessions + ' sessions. A different exercise for the same muscle can get you moving again.' });
+    out.push({ kind: 'swap', index: i, from: name, name: alt.name, known: alt.known, why: name + ' hasn\'t improved in ' + st.sessions + ' sessions. A new exercise for the same muscle can restart progress.' });
   });
   // muscles in the low zone (under 5 hard sets) this week
   const tg = muscleTargets(data);

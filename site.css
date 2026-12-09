@@ -634,6 +634,14 @@ details.exdetails[open] > summary .pchange { opacity: .6; }
 /* ---------- what changed ---------- */
 .recap-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .recap-top h2 { margin: 0; }
+.recap-toggle { display: flex; align-items: center; gap: 12px; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+.recap-toggle .chev { color: var(--muted); font-size: 15px; transition: transform .15s; }
+.recap.closed .recap-toggle .chev { transform: rotate(-90deg); }
+.recap-toggle:hover .chev, .recap-toggle:focus-visible .chev { color: var(--accent); }
+.recap-mini { display: none; font-family: var(--mono); font-size: 13px; color: var(--muted); gap: 10px; }
+.recap-mini .up { color: var(--good, #4ade80); } .recap-mini .down { color: var(--bad); }
+.recap.closed .recap-mini { display: inline; }
+.recap.closed { padding-bottom: 18px; }
 .rc-head { font-size: 16px; line-height: 1.55; margin: 4px 0 14px; }
 .rc-head .up, .rc-list .up { color: var(--good, #4ade80); }
 .rc-head .down, .rc-list .down { color: var(--bad); }
@@ -656,3 +664,6 @@ details.exdetails[open] > summary .pchange { opacity: .6; }
 .pastebox textarea { width: 100%; margin: 10px 0 8px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text); font-family: var(--mono); font-size: 13px; resize: vertical; }
 .pastebox textarea:focus { outline: none; border-color: var(--accent); }
 .pastebox .row { align-items: center; gap: 12px; }
+
+.importtips { margin: 0 0 14px; padding-left: 20px; color: var(--muted); font-size: 14.5px; line-height: 1.6; display: grid; gap: 4px; }
+.importtips b { color: var(--text); font-weight: 600; }

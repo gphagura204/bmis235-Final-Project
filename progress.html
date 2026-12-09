@@ -43,15 +43,20 @@
 
 <main class="wrap">
   <section class="block recap" id="recapBlock">
-    <div class="recap-top"><h2>What changed</h2><div class="seg" role="group" aria-label="Compare" id="recapSpan"></div></div>
-    <p class="lead">Every lift at once: this stretch compared with the one just before it.</p>
-    <div id="recap"></div>
+    <div class="recap-top">
+      <button type="button" class="recap-toggle" id="recapToggle" aria-expanded="true" aria-controls="recapBody"><h2>What changed</h2><span class="recap-mini" id="recapMini"></span><span class="chev" aria-hidden="true">▾</span></button>
+      <div class="seg" role="group" aria-label="Compare" id="recapSpan"></div>
+    </div>
+    <div id="recapBody">
+      <p class="lead">How every lift did in this stretch compared with the one before it.</p>
+      <div id="recap"></div>
+    </div>
   </section>
   <section class="block" id="balanceBlock">
     <div class="bal-head">
       <div>
         <h2>Muscle balance</h2>
-        <p class="lead">Hard sets per muscle each week, compared with the ranges research supports for muscle growth.</p>
+        <p class="lead">Hard sets per muscle each week, against research-based ranges for muscle growth.</p>
       </div>
       <div class="bal-controls">
         <div class="cal-nav">
@@ -76,10 +81,10 @@
       <summary>How this works, and the research behind it</summary>
       <ul>
         <li><b>Only hard sets count.</b> A set counts if you logged 4 or fewer reps in reserve. If you didn't write an RIR, it counts when the weight was at least 80% of that exercise's heaviest set that day, so lighter warm-up sets are left out. Sets taken close to failure drive growth; easy sets do much less (Robinson et al., 2024).</li>
-        <li><b>Most lifts train more than one muscle.</b> Each exercise is matched against a built-in list of about 430 exercise names, based on training and muscle-activation studies. For example, squats grow the quads and glutes but not the hamstrings (Kubo et al., 2019), and rows work the lats with help from the biceps and rear delts (Lehman et al., 2004). You can see and change what each exercise counts toward on the Import &amp; Exercises page.</li>
+        <li><b>Most lifts train more than one muscle.</b> Each exercise is matched against a built-in list of about 970 exercise names, based on training and muscle-activation studies. For example, squats grow the quads and glutes but not the hamstrings (Kubo et al., 2019), and rows work the lats with help from the biceps and rear delts (Lehman et al., 2004). You can see and change what each exercise counts toward on the Import &amp; Exercises page.</li>
         <li><b>Helper muscles count half.</b> The main muscle in an exercise gets 1 set and muscles that help get ½. For example, a set of bench press is 1 chest set plus ½ triceps and ½ shoulders; a row is 1 back set plus ½ biceps. Counting this way matched growth best in the largest analysis so far (Pelland et al., 2024, not yet peer reviewed).</li>
         <li><b>The ranges.</b> A meta-analysis grouped lifters by weekly sets per muscle: under 5, 5–9, and 10 or more. All three groups grew; more sets grew more, with the gains flattening at higher volumes (Schoenfeld et al., 2017; Pelland et al., 2024). So <b>Solid</b> (5–9) is normal, steady training, and <b>High</b> (10–20) is where studies see the most growth. Past about 20, extra sets add little for most people (Baz-Valle et al., 2022).</li>
-        <li><b>Same ranges for everyone.</b> Your plan decides your weekly goal and which muscles you're expected to train (a muscle no planned day covers says "Not in plan"), but it never moves the ranges. That way the numbers show what the research says about your training, not how well it fits your own schedule. The ranges aren't a bodybuilder's target either: 5–9 sets is ordinary, steady training.</li>
+        <li><b>Same ranges for everyone.</b> Your plan sets your weekly goal and which muscles you're expected to train, but never moves the ranges. So the numbers reflect the research, not your schedule. They aren't a bodybuilder's target either: 5–9 sets is ordinary training.</li>
         <li><b>What the colors don't mean.</b> "Low" still builds some muscle and keeps what you have; it's the place to add a set or two if that muscle matters to you. "Very high" isn't harmful; it just costs recovery for little extra. These ranges are for muscle size, not maximal strength, and only count what you log here.</li>
       </ul>
       <p class="sources">Sources:
