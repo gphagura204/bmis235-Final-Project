@@ -234,8 +234,9 @@ function weekGoalHTML(data) {
   return '<div class="weekgoal"><div class="wg-top"><b>This week</b>' +
     g.need.map(x => chip(x, g.hit[x])).join('') + bonus.map(x => chip(x, g.hit[x], true)).join('') +
     '<span class="wg-status">' + esc(status) + ' <a class="wg-edit" href="progress.html#planBox" title="Change which days you aim for and your goal">Edit plan</a></span></div>' +
-    '<div class="wg-strip"><span class="dgym">Last 8 weeks</span>' + strip.join('') +
-    (streak ? '<span class="wg-streak">' + streak + ' week' + (streak === 1 ? '' : 's') + ' in a row</span>' : '') + '</div></div>';
+    '<div class="wg-strip"><span class="dgym" title="One square per week, Monday to Sunday. Oldest on the left; the outlined one is this week.">Last 8 weeks</span>' + strip.join('') +
+    (streak ? '<span class="wg-streak">' + streak + ' week' + (streak === 1 ? '' : 's') + ' in a row</span>' : '') +
+    '<span class="wg-key"><i class="gwk done"></i>all ' + g.need.length + ' <i class="gwk part"></i>some <i class="gwk"></i>none</span></div></div>';
 }
 
 /* ---------- colors for the calendar ---------- */

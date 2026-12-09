@@ -536,7 +536,8 @@ table.sets td.setbtns { white-space: nowrap; }
 .gchip.bonus small { font-size: 10.5px; opacity: .75; }
 .wg-status { font-size: 13px; color: var(--muted); margin-left: auto; }
 .wg-strip { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.wg-strip .dgym { font-size: 12px; margin-right: 4px; }
+.wg-strip .dgym { font-size: 12px; margin-right: 4px; display: inline !important; flex-basis: 100%; }
+@media (min-width: 701px) { .wg-strip .dgym { flex-basis: auto; } }
 .gwk { width: 16px; height: 16px; border-radius: 4px; background: var(--line); display: inline-block; }
 .gwk.part { background: #ffc65c; opacity: .75; }
 .gwk.done { background: #4ade80; }
@@ -568,3 +569,5 @@ table.sets td.setbtns { white-space: nowrap; }
 .wg-edit { font-size: 12px; margin-left: 8px; color: var(--muted); }
 @media (max-width: 560px) { .prow > span { width: 100%; } }
 .balattend { display: block; margin-top: 4px; font-size: 13px; color: var(--muted); }
+.wg-key { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--muted); }
+.wg-key .gwk { width: 10px; height: 10px; border-radius: 3px; margin-left: 6px; }
