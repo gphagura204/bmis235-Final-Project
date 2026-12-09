@@ -65,7 +65,7 @@ function fmtDate(iso, withYear) {
 /* ---------- storage ---------- */
 /* shape any saved or restored object into the current format */
 function normalizeData(d) {
-  const data = { workouts: d.workouts || [], aliases: d.aliases || {}, muscles: d.muscles || {}, targets: d.targets || {}, autoMerged: d.autoMerged || [], keepApart: d.keepApart || [], keyV: d.keyV || 1, plan: normalizePlan(d.plan), demo: !!d.demo, gyms: normalizeGyms(d) };
+  const data = { workouts: unpackWorkouts(d.workouts), aliases: d.aliases || {}, muscles: d.muscles || {}, targets: d.targets || {}, autoMerged: d.autoMerged || [], keepApart: d.keepApart || [], keyV: d.keyV || 1, plan: normalizePlan(d.plan), demo: !!d.demo, gyms: normalizeGyms(d) };
   data.workouts.forEach(w => { if (!w.gym) w.gym = data.gyms[0]; });
   if (data.keyV < KEY_VERSION) rekeyNames(data);
   return data;
@@ -148,7 +148,35 @@ function buildDemo() {
   }
   return { workouts, demo: true, keyV: KEY_VERSION, gyms: [DEFAULT_GYM, DEMO_GYM_2] };
 }
-function saveData(data) { if (typeof autoMerge === 'function') autoMerge(data); localStorage.setItem(STORE_KEY, JSON.stringify(data)); }
+/* Saved compactly: empty fields ("", false, null) are left out and filled back in on load,
+   which roughly halves the size so years of workouts fit in the browser's storage (about 5 MB). */
+const SET_DEFAULTS = { weight: null, perDB: false, reps: null, repsText: '', rir: '', note: '', comment: '' };
+const W_DEFAULTS = { type: null, note: '', cardio: '' };
+function packData(data) {
+  const strip = (o, defs) => { const r = {}; for (const k in o) if (!(k in defs && o[k] === defs[k]) && o[k] !== undefined) r[k] = o[k]; return r; };
+  return Object.assign({}, data, { workouts: data.workouts.map(w => Object.assign(strip(w, W_DEFAULTS), {
+    exercises: w.exercises.map(ex => Object.assign(strip(ex, { warmup: '' }), { sets: ex.sets.map(st => strip(st, SET_DEFAULTS)) }))
+  })) });
+}
+function unpackWorkouts(list) {
+  return (list || []).map(w => Object.assign({}, W_DEFAULTS, w, {
+    exercises: (w.exercises || []).map(ex => Object.assign({ warmup: '' }, ex, { sets: (ex.sets || []).map(st => Object.assign({}, SET_DEFAULTS, st)) }))
+  }));
+}
+/* returns false (and says so on the page) if the browser's storage is full */
+function saveData(data) {
+  if (typeof autoMerge === 'function') autoMerge(data);
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(packData(data))); return true; }
+  catch (e) {
+    if (typeof document !== 'undefined' && !document.getElementById('storeFull')) {
+      const bar = document.createElement('div');
+      bar.id = 'storeFull'; bar.className = 'storefull'; bar.setAttribute('role', 'alert');
+      bar.innerHTML = '<b>Couldn\'t save: this browser\'s storage is full.</b> Your last change isn\'t saved. Download a backup on the <a href="import.html">Import</a> page so nothing is lost.';
+      document.body.prepend(bar);
+    }
+    return false;
+  }
+}
 function loadDraft() { try { return JSON.parse(localStorage.getItem(DRAFT_KEY)); } catch (e) { return null; } }
 function saveDraft(d) { if (d) localStorage.setItem(DRAFT_KEY, JSON.stringify(d)); else localStorage.removeItem(DRAFT_KEY); }
 function sortedWorkouts(data) { return data.workouts.slice().sort((a, b) => b.date.localeCompare(a.date)); }
@@ -193,8 +221,9 @@ function mergeNames(data, fromName, toName) {
   if (data.targets) delete data.targets[fromName];
 }
 function allExerciseNames(data) {
+  const cf = canonMap(data);
   const set = new Set();
-  data.workouts.forEach(w => w.exercises.forEach(ex => set.add(canon(data, ex.name))));
+  data.workouts.forEach(w => w.exercises.forEach(ex => set.add(cf(ex.name))));
   return [...set].sort((a, b) => a.localeCompare(b));
 }
 
@@ -428,7 +457,7 @@ const DATE_MIDLINE = new RegExp('(' + MONTH_PAT.slice(1, -1) + ')\\.?\\s+\\d{1,2
    and slips like "for for", "gor 8", "fir 5", "10 eps". */
 function parseSetBody(body) {
   const s = { weight: null, perDB: false, reps: null, repsText: '', rir: '', note: '', comment: '', raw: String(body).trim(), flag: '' };
-  let b = ' ' + String(body).replace(/[‐-―−]/g, '-') + ' ';
+  let b = ' ' + String(body).replace(/[‐-―−]/g, '-').replace(/(\d),(\d{1,2})(?!\d)/g, '$1.$2') + ' ';
   b = b.replace(/\b(fir|foe|gor|fro|fpr|fot|dor)\b/gi, 'for').replace(/\bfor\s+for\b/gi, 'for').replace(/\b(eps|rep|resp|repa)\b/gi, 'reps');
   const notes = [];
   const failure = /\b(till?|to|until)\s+failure\b|\bfailure\b|\bfinisher\b|\bamrap\b/i.test(b);
@@ -446,6 +475,8 @@ function parseSetBody(body) {
     if (w[3]) notes.push('drop set to ' + w[3].replace(/^\./, '0.'));
     rest = b.slice(w.index + w[0].length);
   }
+  // "100 x 8" / "100×8": the number after the x is the reps
+  rest = rest.replace(/^\s*[x×*]\s*(?=[~><]?\s*\d)/i, ' for ');
   if (/drop\s?set/i.test(rest) && !notes.some(n => n.startsWith('drop'))) notes.push('drop set');
   // "+ extra", "+ 2 extra", "extra extra", "65 extra", a lone "+"
   if (/\bextra\b|^\s*\+/i.test(rest)) s.note = '+ extra';
@@ -485,6 +516,7 @@ function parseSetBody(body) {
   if (s.weight == null) missing.push('weight');
   if (s.reps == null && !failure) missing.push('reps');
   if (missing.length) s.flag = 'Missing ' + missing.join(' and ');
+  else if (s.weight > 1500 || s.reps > 150) s.flag = 'Check this number';
   return s;
 }
 
@@ -537,6 +569,8 @@ function parseNotes(text, year, gyms) {
     } else d = null;
     if (d) {
       const note = rest.trim().replace(/^[:\-\s]+/, '');
+      const realDay = y => day >= 1 && day <= new Date(y, mon + 1, 0).getDate();
+      if (!realDay(yrNum || headYear || year)) { problems.push({ line: line, why: 'Not a real date' }); w = null; ex = null; return; }
       const iso = y => y + '-' + String(mon + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0');
       // otherwise use the year heading above it, or the year picked; with neither, notes run
       // up to today, so a date that would be in the future is from last year
@@ -553,7 +587,7 @@ function parseNotes(text, year, gyms) {
     if (kv && cardio !== null) { w.cardio += ', ' + kv[1].trim().toLowerCase() + ' ' + kv[2].trim(); return; }
     if (kv) { problems.push({ line: line, why: 'Not an exercise or a set' }); return; }
     // an exercise: "1. Name", "1.Name", "8 Name", "4. . Name", or a bare name
-    const e = line.match(/^(?:(\d{1,2})\s*[.)]?[\s.]*)?([A-Za-z].*)$/);
+    const e = line.match(/^(?:(\d{1,3})\s*[.)]?[\s.]*)?([A-Za-z].*)$/);
     if (e && (e[1] || !/\d/.test(e[2]) || /[a-z]{3,}/i.test(e[2]))) {
       const pieces = e[2].split(/\s+-\s+|\s*:\s*/);
       const name = cleanName(pieces[0]);
@@ -575,10 +609,11 @@ function parseNotes(text, year, gyms) {
 /* ---------- history lookups ---------- */
 /* Most recent time this exercise was done at this gym, before the given date. */
 function lastPerformance(data, name, gym, beforeDate, excludeId) {
+  const cf = canonMap(data);
   const c = canon(data, name);
   for (const w of sortedWorkouts(data)) {
     if (w.id === excludeId || w.gym !== gym || w.date > beforeDate) continue;
-    const ex = w.exercises.find(x => canon(data, x.name) === c && realSets(x).length);
+    const ex = w.exercises.find(x => cf(x.name) === c && realSets(x).length);
     if (ex) return { workout: w, ex: ex };
   }
   return null;
@@ -950,13 +985,14 @@ function addDays(iso, n) {
 /* hard sets per muscle for workouts from `from` to `to` (inclusive), plus
    which exercises they came from */
 function muscleVolume(data, from, to) {
+  const cf = canonMap(data);
   const vol = {}, src = {};
   MUSCLE_ORDER.forEach(m => { vol[m] = 0; src[m] = {}; });
   data.workouts.filter(w => w.date >= from && w.date <= to).forEach(w => {
     w.exercises.forEach(ex => {
       const n = hardSets(ex).length;
       if (!n) return;
-      const name = canon(data, ex.name);
+      const name = cf(ex.name);
       Object.entries(musclesOf(data, name)).forEach(([m, k]) => {
         vol[m] += n * k;
         src[m][name] = (src[m][name] || 0) + n * k;
@@ -977,13 +1013,25 @@ function volumeZone(sets, t) {
 function e1rm(s) { return s.weight * (1 + s.reps / 30); }
 function fullSets(ex) { return ex.sets.filter(s => s.weight != null && s.reps != null && s.reps > 0); }
 /* Every session of one exercise at one gym, oldest first. */
+/* canon() for every exercise in every workout adds up with years of history, so each
+   name's result is remembered until the merges (aliases) change */
+const CANON_MEMO = new WeakMap();
+/* short alias: cf(name) */
+function CM(data) { return canonMap(data); }
+function canonMap(data) {
+  const sig = JSON.stringify(data.aliases);
+  let m = CANON_MEMO.get(data);
+  if (!m || m.sig !== sig) { m = { sig, map: new Map() }; CANON_MEMO.set(data, m); }
+  return name => { let c = m.map.get(name); if (c === undefined) { c = canon(data, name); m.map.set(name, c); } return c; };
+}
 function sessionsFor(data, name, gym) {
   const c = canon(data, name);
+  const canonFast = canonMap(data);
   const out = [];
   data.workouts.forEach(w => {
     if (w.gym !== gym) return;
     const sets = [];
-    w.exercises.forEach(ex => { if (canon(data, ex.name) === c) sets.push(...fullSets(ex)); });
+    w.exercises.forEach(ex => { if (canonFast(ex.name) === c) sets.push(...fullSets(ex)); });
     if (!sets.length) return;
     let best = sets[0];
     sets.forEach(s => { if (e1rm(s) > e1rm(best)) best = s; });
@@ -1084,6 +1132,7 @@ function mainMuscle(data, name) {
   return m ? m[0] : null;
 }
 function suggestExercises(data, plan) {
+  const cf = canonMap(data);
   const today = plan.date;
   const inPlan = new Set(plan.exercises.map(e => canon(data, e.name)));
   const { vol } = muscleVolume(data, addDays(today, -7), addDays(today, -1));
@@ -1092,7 +1141,7 @@ function suggestExercises(data, plan) {
     Object.entries(musclesOf(data, e.name)).forEach(([m, k]) => { vol[m] += n * k; });
   });
   const muscles = DAY_MUSCLES[plan.type] || MUSCLE_ORDER.filter(m => m !== 'abs');
-  const mine = allExerciseNames(data).map(n => ({ n, last: (sortedWorkouts(data).find(w => w.exercises.some(e => canon(data, e.name) === n)) || {}).date || '' }))
+  const mine = allExerciseNames(data).map(n => ({ n, last: (sortedWorkouts(data).find(w => w.exercises.some(e => cf(e.name) === n)) || {}).date || '' }))
     .sort((a, b) => b.last.localeCompare(a.last));
   const out = [];
   const used = new Set(inPlan);
@@ -1116,7 +1165,7 @@ function suggestExercises(data, plan) {
   };
   // swaps for plateaued lifts already in the plan
   plan.exercises.forEach((e, i) => {
-    const name = canon(data, e.name);
+    const name = cf(e.name);
     const st = plateauInfo(data, name, plan.gym, today);
     const m = mainMuscle(data, name);
     if (!st || !m) return;
@@ -1179,11 +1228,12 @@ const MOD_WORDS = new Set(['dumbbell', 'barbell', 'smith', 'cable', 'machine', '
    ("Dumbbell Curl" is not "Dumbbell Hammer Curl"; flat "Dumbbell Bench Press" is not incline) */
 const DEFINING_WORDS = new Set(['incline', 'decline', 'hammer', 'preacher', 'reverse', 'overhead', 'front', 'rear', 'sumo', 'romanian', 'bulgarian', 'goblet', 'landmine', 'behind']);
 function autoMerge(data) {
+  const cf = canonMap(data);
   if (!data.autoMerged) data.autoMerged = [];
   if (!data.keepApart) data.keepApart = [];
   const info = {};
   data.workouts.forEach(w => w.exercises.forEach(ex => {
-    const n = canon(data, ex.name);
+    const n = cf(ex.name);
     const it = info[n] || (info[n] = { n, days: new Set(), w: {}, sessions: 0 });
     it.days.add(w.date); it.sessions++;
     const top = Math.max(0, ...ex.sets.map(s => +s.weight || 0));

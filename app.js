@@ -1177,6 +1177,14 @@ function initImport() {
   let parsed = null; // { workouts, problems }
   const reviewBlock = document.getElementById('reviewBlock');
   const reviewList = document.getElementById('reviewList');
+  let reviewAll = false;
+  reviewList.addEventListener('toggle', e => {
+    const d = e.target;
+    if (d.tagName === 'DETAILS' && d.open && d.dataset.lazy !== '' && d.dataset.lazy !== undefined && !d.querySelector('table')) {
+      const wi = +d.dataset.lazy; d.insertAdjacentHTML('beforeend', setsHTML(parsed.workouts[wi], wi));
+    }
+  }, true);
+  reviewList.addEventListener('click', e => { if (e.target.id === 'reviewAllBtn') { reviewAll = true; renderReview(); } });
   document.getElementById('yearInput').value = new Date().getFullYear();
 
   document.getElementById('readBtn').onclick = () => {
@@ -1193,7 +1201,7 @@ function initImport() {
       w.include = !w.dup;
     });
     r.workouts.sort((a, b) => a.date.localeCompare(b.date));
-    parsed = r;
+    parsed = r; reviewAll = false;
     const flagged = r.workouts.reduce((n, w) => n + w.exercises.reduce((k, ex) => k + ex.sets.filter(s => s.flag).length, 0), 0);
     const atGym = {}; r.workouts.forEach(w => { atGym[w.gym] = (atGym[w.gym] || 0) + 1; });
     const gymNote = Object.keys(atGym).length > 1 ? ' Gyms: ' + Object.entries(atGym).map(([g, n]) => esc(g) + ' (' + n + ')').join(', ') + '. Notes that don\'t name a gym go to ' + esc(gymsOf(data)[0]) + '; change any below.' : '';
@@ -1209,11 +1217,33 @@ function initImport() {
       html += '<div class="problems"><b>Lines I couldn\'t read</b> (they won\'t be saved):<ul>' +
         parsed.problems.map(p => '<li><code>' + esc(p.line) + '</code> · ' + esc(p.why) + '</li>').join('') + '</ul></div>';
     }
+    // a big paste can hold thousands of days: show the ones needing a look plus the first 30,
+    // and only build a card's sets when it's opened
+    const LIMIT = 30;
+    const needs = w => w.dup || w.exercises.some(ex => ex.sets.some(s => s.flag));
+    let shown = 0;
     html += parsed.workouts.map((w, wi) => {
+      if (!reviewAll && !needs(w) && shown >= LIMIT) return '';
+      shown++;
       const info = dayInfo(data, w);
       const nSets = w.exercises.reduce((n, ex) => n + ex.sets.length, 0);
       const nFlag = w.exercises.reduce((n, ex) => n + ex.sets.filter(s => s.flag).length, 0);
-      const exHTML = w.exercises.map((ex, ei) => '<div style="margin:10px 0 0">' + groupTag(muscleOf(data, ex.name)) + ' <b>' + esc(canon(data, ex.name)) + '</b>' +
+      const exHTML = nFlag ? setsHTML(w, wi) : '';
+      return '<div class="review-card' + (w.include ? '' : ' skipped') + '">' +
+        '<div class="review-head"><label><input type="checkbox" data-inc="' + wi + '"' + (w.include ? ' checked' : '') + '> <b>' +
+        fmtDate(w.date, true) + '</b></label> <span class="labelpill">' + esc(info.label) + '</span>' +
+        '<select data-gym="' + wi + '" aria-label="Gym">' + gymOptions(w.gym) + '</select>' +
+        '<span class="variants">' + w.exercises.length + ' exercises · ' + nSets + ' sets</span>' +
+        (nFlag ? '<span class="flagnote">' + nFlag + ' to check</span>' : '') +
+        (w.dup ? '<span class="flagnote">You already have a workout on this date</span>' : '') +
+        '</div><details data-lazy="' + (nFlag ? '' : wi) + '"' + (nFlag ? ' open' : '') + '><summary>Show sets</summary>' + exHTML + '</details></div>';
+    }).join('');
+    const hidden = parsed.workouts.length - shown;
+    if (hidden > 0) html += '<button type="button" class="btn ghost showall" id="reviewAllBtn">Show the other ' + hidden + ' days</button><p class="hint">They\'re all read fine and will be saved either way.</p>';
+    reviewList.innerHTML = html;
+  }
+  function setsHTML(w, wi) {
+      return w.exercises.map((ex, ei) => '<div style="margin:10px 0 0">' + groupTag(muscleOf(data, ex.name)) + ' <b>' + esc(canon(data, ex.name)) + '</b>' +
         (canon(data, ex.name) !== ex.name ? ' <span class="variants">(written "' + esc(ex.name) + '")</span>' : '') +
         (ex.warmup ? ' <span class="variants">· ' + esc(ex.warmup) + '</span>' : '') +
         '<table class="sets"><thead><tr><th>Set</th><th>Weight</th><th>Reps</th><th>RIR</th><th>Your note said</th><th></th></tr></thead><tbody>' +
@@ -1225,16 +1255,6 @@ function initImport() {
           '<td class="variants">' + esc(s.raw || '(empty)') + ' <span class="flagnote">' + esc(s.flag) + '</span></td>' +
           '<td><button class="iconbtn" data-act="del-set" aria-label="Delete set">✕</button></td></tr>').join('') +
         '</tbody></table></div>').join('');
-      return '<div class="review-card' + (w.include ? '' : ' skipped') + '">' +
-        '<div class="review-head"><label><input type="checkbox" data-inc="' + wi + '"' + (w.include ? ' checked' : '') + '> <b>' +
-        fmtDate(w.date, true) + '</b></label> <span class="labelpill">' + esc(info.label) + '</span>' +
-        '<select data-gym="' + wi + '" aria-label="Gym">' + gymOptions(w.gym) + '</select>' +
-        '<span class="variants">' + w.exercises.length + ' exercises · ' + nSets + ' sets</span>' +
-        (nFlag ? '<span class="flagnote">' + nFlag + ' to check</span>' : '') +
-        (w.dup ? '<span class="flagnote">You already have a workout on this date</span>' : '') +
-        '</div><details' + (nFlag ? ' open' : '') + '><summary>Show sets</summary>' + exHTML + '</details></div>';
-    }).join('');
-    reviewList.innerHTML = html;
   }
 
   reviewList.addEventListener('input', e => {
@@ -1293,9 +1313,19 @@ function initImport() {
   function renderExercises() {
     const names = allExerciseNames(data);
     if (!names.length) { exTable.innerHTML = '<p class="lead" style="margin:0">No exercises yet. Import your notes or log a workout.</p>'; return; }
+    // one pass over every workout: which workouts use each exercise, and how it was written
+    const cf = canonMap(data); const usedBy = {}, written = {};
+    data.workouts.forEach(w => {
+      const seen = new Set();
+      w.exercises.forEach(ex => {
+        const c = cf(ex.name), raw = cleanName(ex.name);
+        if (!seen.has(c)) { seen.add(c); (usedBy[c] = usedBy[c] || []).push(w); }
+        if (raw !== c) (written[c] = written[c] || new Set()).add(raw);
+      });
+    });
     const rows = names.map(n => {
-      const used = data.workouts.filter(w => w.exercises.some(ex => canon(data, ex.name) === n));
-      const variants = [...new Set(data.workouts.flatMap(w => w.exercises.map(ex => cleanName(ex.name))).filter(r => canon(data, r) === n && r !== n))];
+      const used = usedBy[n] || [];
+      const variants = [...(written[n] || [])];
       const info = muscleInfo(data, n);
       const counts = Object.entries(info.muscles).sort((a, b) => b[1] - a[1])
         .map(([m, k]) => '<span class="mchip' + (k < 1 ? ' half' : '') + '">' + MUSCLES[m].name + (k < 1 ? ' ½' : '') + '</span>').join('');
@@ -1358,7 +1388,7 @@ function initImport() {
   /* ---- backup ---- */
   const bmsg = document.getElementById('backupMsg');
   document.getElementById('exportBtn').onclick = () => {
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify(packData(data))], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = 'liftlog-backup-' + todayISO() + '.json';
