@@ -123,10 +123,12 @@ function initLog() {
   }
 
   function startHTML() {
+    const goal = weekGoal(data, weekStart(todayISO()));
     const buttons = DAY_TYPES.map(t => {
+      const due = WEEK_GOAL.includes(t) && !goal.hit[t];
       const last = lastOfType(data, t, startGym);
       const sub = last ? 'Last: ' + fmtDate(last.date) + (last.gym !== startGym ? ' (' + last.gym + ')' : '') + ' · ' + last.exercises.length + ' exercises' : 'No history yet';
-      return '<button class="daybtn" data-act="start" data-type="' + t + '">' + t + ' day<small>' + esc(sub) + '</small></button>';
+      return '<button class="daybtn' + (due ? ' due' : '') + '" data-act="start" data-type="' + t + '">' + t + ' day' + (due ? '<em>Due this week</em>' : '') + '<small>' + esc(sub) + '</small></button>';
     }).join('');
     const recent = sortedWorkouts(data).slice(0, 5).map(w =>
       '<li><a href="calendar.html?date=' + w.date + '">' + fmtDate(w.date) + '</a> · ' + esc(dayInfo(data, w).label) +
@@ -135,6 +137,7 @@ function initLog() {
     return flash +
       '<section class="block"><h2>Start a workout</h2>' +
       '<p class="lead">Pick a day. Your exercises load from last time, with those numbers next to every set.</p>' +
+      (data.workouts.length ? weekGoalHTML(data) : '') +
       '<div class="row">' +
       '<label class="field">Date <input type="date" id="startDate" value="' + (startDateVal || todayISO()) + '"></label>' +
       '<div class="field">Gym ' + gymSwitch(startGym) + '</div>' +
@@ -483,6 +486,7 @@ function initCalendar() {
     const lastWeek = new Set(data.workouts.filter(w => w.date >= weekISO && w.date <= today).map(w => w.date)).size;
     const monthDays = new Set(inMonth.map(w => w.date)).size;
     const weeksInMonth = days / 7;
+    document.getElementById('weekGoal').innerHTML = data.workouts.length ? weekGoalHTML(data) : '';
     document.getElementById('stats').innerHTML =
       '<div class="stat"><b>' + monthDays + '</b><span>gym days in ' + MONTH_NAMES[m] + '</span></div>' +
       '<div class="stat"><b>' + (monthDays / weeksInMonth).toFixed(1) + '</b><span>per week in ' + MONTH_NAMES[m] + '</span></div>' +

@@ -153,6 +153,53 @@ function dayInfo(data, w) {
   return { primary, extras, label: [primary, ...extras].join(' + '), counts: c };
 }
 
+/* ---------- weekly goal: chest, back and legs every week; an upper day is a bonus ----------
+   A day counts for a group when it is that kind of day, or when that group is a real chunk
+   of it (the "+ Legs" in "Chest + Legs"). An upper day covers chest and back. Weeks run Mon-Sun. */
+const WEEK_GOAL = ['Chest', 'Back', 'Legs'];
+function weekGoal(data, wk) {
+  const end = addDays(wk, 6);
+  const hit = { Chest: false, Back: false, Legs: false, Upper: false };
+  const days = new Set();
+  data.workouts.filter(w => w.date >= wk && w.date <= end).forEach(w => {
+    days.add(w.date);
+    const i = dayInfo(data, w);
+    if (i.primary === 'Upper') { hit.Upper = hit.Chest = hit.Back = true; }
+    [i.primary].concat(i.extras).forEach(g => { if (g in hit && g !== 'Upper') hit[g] = true; });
+  });
+  const core = WEEK_GOAL.filter(g => hit[g]).length;
+  return { wk, hit, core, done: core === WEEK_GOAL.length, days: days.size };
+}
+/* weeks in a row with the goal met, counting this week only once it's met */
+function goalStreak(data) {
+  let wk = weekStart(todayISO()), n = 0;
+  if (!weekGoal(data, wk).done) wk = addDays(wk, -7);
+  while (weekGoal(data, wk).done) { n++; wk = addDays(wk, -7); }
+  return n;
+}
+function weekGoalHTML(data) {
+  const wk = weekStart(todayISO());
+  const g = weekGoal(data, wk);
+  const chip = (name, on, bonus) => '<span class="gchip' + (on ? ' on' : '') + (bonus ? ' bonus' : '') + '">' + (on ? '✓ ' : '') + name + (bonus ? ' <small>bonus</small>' : '') + '</span>';
+  const left = WEEK_GOAL.filter(x => !g.hit[x]);
+  const status = g.done
+    ? (g.hit.Upper ? 'All four this week. 💪' : 'Goal met. An upper day would make it four.')
+    : (left.length > 1 ? left.slice(0, -1).join(', ') + ' and ' + left[left.length - 1] : left[0]) + ' still to go this week';
+  const strip = [];
+  for (let i = 7; i >= 0; i--) {
+    const w = weekGoal(data, addDays(wk, -7 * i));
+    const cls = w.done ? 'done' : (w.core ? 'part' : 'none');
+    strip.push('<i class="gwk ' + cls + (i === 0 ? ' now' : '') + '" title="Week of ' + fmtDate(w.wk) + ': ' +
+      (w.done ? 'chest, back and legs' : w.core + ' of 3') + (w.hit.Upper ? ' + upper' : '') + ' · ' + w.days + ' gym day' + (w.days === 1 ? '' : 's') + '"></i>');
+  }
+  const streak = goalStreak(data);
+  return '<div class="weekgoal"><div class="wg-top"><b>This week</b>' +
+    WEEK_GOAL.map(x => chip(x, g.hit[x])).join('') + chip('Upper', g.hit.Upper, true) +
+    '<span class="wg-status">' + esc(status) + '</span></div>' +
+    '<div class="wg-strip"><span class="dgym">Last 8 weeks</span>' + strip.join('') +
+    (streak ? '<span class="wg-streak">' + streak + ' week' + (streak === 1 ? '' : 's') + ' in a row</span>' : '') + '</div></div>';
+}
+
 /* ---------- colors for the calendar ---------- */
 function splitSegments(counts) {
   const total = GROUP_ORDER.reduce((s, g) => s + counts[g], 0) || 1;
