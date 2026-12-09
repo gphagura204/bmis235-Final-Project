@@ -418,3 +418,28 @@ details.howto li b { color: var(--text); }
 tr.unknown td { background: var(--warn-bg); }
 
 .dplus { font-weight: 500; color: var(--muted); font-size: .92em; }
+
+/* ---------- review pass fixes ---------- */
+.toollist { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#sessTable, .tablewrap { min-width: 0; max-width: 100%; }
+.tablewrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.morelifts { display: none; margin-top: 12px; width: 100%; }
+@media (max-width: 760px) {
+  .toollist { grid-template-columns: 1fr; }
+  nav.menu { flex-wrap: wrap; overflow: visible; justify-content: center; }
+  .lifttiles.collapsed .lifttile:nth-child(n+7) { display: none; }
+  .morelifts { display: block; }
+  /* exercises table becomes stacked cards */
+  table.extable:not(.sesstable), table.extable:not(.sesstable) tbody, table.extable:not(.sesstable) tr, table.extable:not(.sesstable) td { display: block; width: 100%; }
+  table.extable:not(.sesstable) thead { display: none; }
+  table.extable:not(.sesstable) tr { border-top: 1px solid var(--line); padding: 12px 0; }
+  table.extable:not(.sesstable) td { border: 0; padding: 3px 0; }
+  table.extable:not(.sesstable) td:nth-child(2) { display: none; }
+  table.extable:not(.sesstable) td:nth-child(4)::before { content: "Main muscle"; }
+  table.extable:not(.sesstable) td:nth-child(5)::before { content: "Same exercise as"; }
+  table.extable:not(.sesstable) td:nth-child(4)::before, table.extable:not(.sesstable) td:nth-child(5)::before { display: block; font-size: 11px; color: var(--faint); text-transform: uppercase; letter-spacing: .08em; margin: 6px 0 4px; }
+  table.extable:not(.sesstable) select { width: 100%; }
+  tr.unknown { background: var(--warn-bg); padding-left: 10px !important; padding-right: 10px !important; border-radius: 10px; }
+  tr.unknown td { background: none; }
+}
+@media (max-width: 760px) { header.top { position: static; } }

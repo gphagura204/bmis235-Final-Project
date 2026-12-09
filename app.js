@@ -94,7 +94,10 @@ function initLog() {
     };
   }
 
+  let startDateVal = '';
   function render() {
+    const sd = document.getElementById('startDate');
+    if (sd) startDateVal = sd.value; // keep a picked date when the screen redraws
     root.innerHTML = draft ? editorHTML() : startHTML();
   }
 
@@ -112,7 +115,7 @@ function initLog() {
       '<section class="block"><h2>Start a workout</h2>' +
       '<p class="lead">Pick a day. Your exercises load from last time, with those numbers next to every set.</p>' +
       '<div class="row">' +
-      '<label class="field">Date <input type="date" id="startDate" value="' + todayISO() + '"></label>' +
+      '<label class="field">Date <input type="date" id="startDate" value="' + (startDateVal || todayISO()) + '"></label>' +
       '<div class="field">Gym ' + gymSwitch(startGym) + '</div>' +
       '</div>' +
       '<div class="daybtns">' + buttons +
@@ -645,7 +648,7 @@ function initProgress() {
   }).filter(Boolean);
 
   if (!lifts.length) {
-    tilesEl.innerHTML = '<p class="lead" style="margin:0">No workouts yet. <a href="import.html">Import your notes</a> or <a href="log.html">log a workout</a> and your progress shows up here.</p>';
+    tilesEl.innerHTML = '<p class="lead" style="margin:0;grid-column:1/-1">No workouts yet. <a href="import.html">Import your notes</a> or <a href="log.html">log a workout</a> and your progress shows up here.</p>';
     document.getElementById('chartBlock').hidden = true;
     return;
   }
@@ -693,6 +696,18 @@ function initProgress() {
         btn.append(top, mid, sub);
         tilesEl.appendChild(btn);
       });
+    // phones: show the first 6 lifts, the rest behind a button
+    let more = document.getElementById('moreLifts');
+    if (lifts.length > 6) {
+      if (!more) {
+        more = document.createElement('button');
+        more.id = 'moreLifts'; more.type = 'button'; more.className = 'btn ghost morelifts';
+        tilesEl.after(more);
+        more.onclick = () => { tilesEl.classList.toggle('collapsed'); more.textContent = tilesEl.classList.contains('collapsed') ? 'Show all ' + lifts.length + ' lifts' : 'Show fewer'; };
+        tilesEl.classList.add('collapsed');
+      }
+      more.textContent = tilesEl.classList.contains('collapsed') ? 'Show all ' + lifts.length + ' lifts' : 'Show fewer';
+    }
   }
   tilesEl.addEventListener('click', e => {
     const t = e.target.closest('.lifttile');
