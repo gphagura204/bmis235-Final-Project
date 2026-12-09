@@ -884,6 +884,7 @@ function initProgress() {
   if (!lifts.length) {
     tilesEl.innerHTML = '<p class="lead" style="margin:0;grid-column:1/-1">No workouts yet. <a href="import.html">Import your notes</a> or <a href="log.html">log a workout</a> and your progress shows up here.</p>';
     document.getElementById('chartBlock').hidden = true;
+    const rb = document.getElementById('recapBlock'); if (rb) rb.hidden = true;
     return;
   }
 
@@ -901,6 +902,77 @@ function initProgress() {
   if (!RANGES[state.range]) state.range = 'all';
   if (!METRICS[state.metric]) state.metric = 'e1rm';
   const lift = () => lifts.find(l => l.name === state.name);
+
+  /* ---- What changed: this stretch vs the one before, across every lift ----
+     Lift cards show each lift since you started; this answers "what moved lately?" in one place:
+     new bests, the biggest gains and drops against the previous stretch, stalls, and attendance. */
+  const recapEl = document.getElementById('recap');
+  const RECAP = { '4w': ['4 weeks', 28], '3m': ['3 months', 91], '1y': ['12 months', 365] };
+  let recapSpan = RECAP[localStorage.getItem('liftlog.recap')] ? localStorage.getItem('liftlog.recap') : '4w';
+  function renderRecap() {
+    if (!recapEl) return;
+    const [label, days] = RECAP[recapSpan];
+    document.getElementById('recapSpan').innerHTML = Object.entries(RECAP).map(([k, v]) =>
+      '<button type="button" data-recap="' + k + '" aria-pressed="' + (k === recapSpan) + '">' + v[0].replace('12 months', '1 year') + '</button>').join('');
+    const today = todayISO(), from = addDays(today, -days + 1), prevFrom = addDays(today, -2 * days + 1);
+    const dates = new Set(data.workouts.map(w => w.date));
+    const daysNow = [...dates].filter(d => d >= from && d <= today).length;
+    const daysPrev = [...dates].filter(d => d >= prevFrom && d < from).length;
+    const rows = [];
+    lifts.forEach(l => Object.entries(l.gyms).forEach(([g, s]) => {
+      const now = s.filter(x => x.date >= from && x.date <= today);
+      if (!now.length) return;
+      const before = s.filter(x => x.date < from), prev = before.filter(x => x.date >= prevFrom);
+      const best = now.reduce((a, x) => x.e1rm > a.e1rm ? x : a);
+      const oldBest = before.length ? Math.max(...before.map(x => x.e1rm)) : null;
+      const prevBest = prev.length ? Math.max(...prev.map(x => x.e1rm)) : null;
+      // coming back after 6+ weeks off: strength dips, so it isn't scored as a drop
+      const back = before.length && daysBetween(before[before.length - 1].date, now[0].date) >= BREAK_DAYS;
+      const delta = prevBest == null || back ? null : best.e1rm - prevBest;
+      const kind = back ? 'back' : delta == null ? 'new' : delta >= Math.max(2, prevBest * 0.01) ? 'up' : delta <= -Math.max(2, prevBest * 0.02) ? 'down' : 'held';
+      rows.push({ name: l.name, gym: g, best, delta, prevBest, kind, pr: oldBest != null && best.e1rm > oldBest ? best.e1rm - oldBest : 0,
+        stall: plateauInfo(data, l.name, g, addDays(today, 1)) });
+    }));
+    const liftBtn = r => '<button type="button" class="rc-lift" data-lift="' + esc(r.name) + '" data-gym="' + esc(r.gym) + '">' + esc(r.name) + '</button>' + (isMainGym(data, r.gym) ? '' : ' ' + gymPill(data, r.gym));
+    const setTxt = r => { const st = r.best.best; return fmtNum(st.weight) + (st.perDB ? 's' : '') + ' × ' + st.reps; };
+    const more = (list, n) => list.length > n ? ' <span class="variants">and ' + (list.length - n) + ' more</span>' : '';
+    if (!daysNow) { recapEl.innerHTML = '<p class="msg">No workouts in the last ' + label + '. Log one and this fills in.</p>'; return; }
+    const cnt = k => rows.filter(r => r.kind === k).length;
+    const diff = daysNow - daysPrev;
+    let html = '<p class="rc-head">In the last ' + label + ' you trained <b>' + daysNow + ' day' + (daysNow === 1 ? '' : 's') + '</b>' +
+      (daysPrev ? ' <span class="' + (diff > 0 ? 'up' : diff < 0 ? 'down' : '') + '">(' + (diff > 0 ? '+' + diff : diff < 0 ? diff : 'same as') + (diff ? ' vs' : '') + ' the ' + label + ' before)</span>' : '') +
+      ' and did ' + rows.length + ' lift' + (rows.length === 1 ? '' : 's') + '. ' +
+      (cnt('up') + cnt('held') + cnt('down') ? (cnt('back') ? cnt('back') + ' came back after a break, ' : '') + '<b class="up">' + cnt('up') + ' went up</b>, ' + cnt('held') + ' held steady, <b class="' + (cnt('down') ? 'down' : '') + '">' + cnt('down') + ' went down</b>.' : 'Nothing earlier to compare with yet.') + '</p><ul class="rc-list">';
+    const prs = rows.filter(r => r.pr).sort((a, b) => b.pr - a.pr);
+    if (prs.length) html += '<li class="rc-pr"><span class="rc-ic">★</span><div><b>New best' + (prs.length > 1 ? 's' : '') + '</b> · ' +
+      prs.slice(0, 3).map(r => liftBtn(r) + ' ' + setTxt(r) + ' <span class="variants">(est. max ' + r.best.e1rm + ' lb, +' + r.pr + ')</span>').join(' · ') + more(prs, 3) + '</div></li>';
+    const ups = rows.filter(r => r.kind === 'up' && !r.pr).sort((a, b) => b.delta / b.prevBest - a.delta / a.prevBest);
+    if (ups.length) html += '<li class="rc-up"><span class="rc-ic">▲</span><div><b>Up vs the ' + label + ' before</b> · ' +
+      ups.slice(0, 4).map(r => liftBtn(r) + ' <span class="up">+' + r.delta + ' lb</span>').join(' · ') + more(ups, 4) + '</div></li>';
+    const downs = rows.filter(r => r.kind === 'down').sort((a, b) => a.delta / a.prevBest - b.delta / b.prevBest);
+    if (downs.length) html += '<li class="rc-down"><span class="rc-ic">▼</span><div><b>Down vs the ' + label + ' before</b> · ' +
+      downs.slice(0, 4).map(r => liftBtn(r) + ' <span class="down">' + r.delta + ' lb</span>').join(' · ') + more(downs, 4) +
+      '<p class="hint">One off day is normal. If it keeps dropping, check sleep, food and how hard the sessions before it were.</p></div></li>';
+    const stalls = rows.filter(r => r.stall && !r.pr && r.kind !== 'down' && r.kind !== 'back');
+    if (stalls.length) html += '<li class="rc-stall"><span class="rc-ic">⏸</span><div><b>Stalled</b> (no progress in ' + STALL_SESSIONS + ' sessions) · ' +
+      stalls.slice(0, 4).map(liftBtn).join(' · ') + more(stalls, 4) +
+      '<p class="hint">Next time you log it, Lift Log adds a set, and Suggested for today offers a swap.</p></div></li>';
+    const backs = rows.filter(r => r.kind === 'back' && !r.pr);
+    if (backs.length) html += '<li class="rc-back"><span class="rc-ic">↺</span><div><b>Back after a break</b> · ' + backs.slice(0, 4).map(liftBtn).join(' · ') + more(backs, 4) +
+      '<p class="hint">6+ weeks off, so these aren\'t counted as drops. Progress counts from your first session back.</p></div></li>';
+    const fresh = rows.filter(r => r.kind === 'new' && !r.pr);
+    if (fresh.length) html += '<li class="rc-new"><span class="rc-ic">+</span><div><b>New this stretch</b> · ' + fresh.slice(0, 4).map(liftBtn).join(' · ') + more(fresh, 4) +
+      '<p class="hint">Not done in the ' + label + ' before, so nothing to compare with yet.</p></div></li>';
+    recapEl.innerHTML = html + '</ul>';
+  }
+  document.getElementById('recapBlock')?.addEventListener('click', e => {
+    const sp = e.target.closest('[data-recap]');
+    if (sp) { recapSpan = sp.dataset.recap; localStorage.setItem('liftlog.recap', recapSpan); renderRecap(); return; }
+    const b = e.target.closest('.rc-lift');
+    if (!b) return;
+    state.name = b.dataset.lift; state.gym = b.dataset.gym; state.active = null; renderAll();
+    document.getElementById('chartBlock').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
 
   /* ---- tiles, grouped by muscle group with a chip row to filter ---- */
   const groupsWithLifts = ['chest', 'back', 'legs', 'shoulders', 'arms', 'other'].filter(g => lifts.some(l => l.group === g));
@@ -1167,6 +1239,7 @@ function initProgress() {
   function renderAll() { renderTiles(); renderFilters(); renderChart(); }
   let rT;
   window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(renderChart, 120); });
+  renderRecap();
   renderAll();
 }
 
@@ -1508,6 +1581,14 @@ const TIPS = [
   ['.grouptag', 'Muscle group this exercise counts toward'],
   ['.sg-count', 'Number of suggestions'],
   ['.gympill', 'Done at another gym. Only compared with workouts at that same gym'],
+  ['[data-recap]', 'Compare this stretch of time with the same length of time just before it'],
+  ['.rc-pr', 'Your best estimated max ever on these lifts, beating everything you logged before this stretch'],
+  ['.rc-up', 'Your best estimated max in this stretch beat your best in the stretch before it'],
+  ['.rc-down', 'Your best estimated max in this stretch was lower than in the stretch before it'],
+  ['.rc-stall', 'No higher estimated max in your last 3 sessions of these lifts'],
+  ['.rc-new', 'You did these lifts this stretch but not in the one before, so there is nothing to compare'],
+  ['.rc-back', 'You took 6+ weeks off these lifts, so a dip is expected and not counted as a drop'],
+  ['.rc-lift', 'Show this lift on the chart below'],
   // calendar
   ['.dplus', 'Also trained: at least 35% of that workout\'s sets'],
   ['.daydot', 'This day\'s color: a mix of the muscle groups you trained'],
