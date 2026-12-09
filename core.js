@@ -8,11 +8,11 @@ const STORE_KEY = 'liftlog.v1';
 const DRAFT_KEY = 'liftlog.draft.v1';
 
 const GROUPS = {
-  chest:     { label: 'Chest',     color: '#ee5a5f' },
-  back:      { label: 'Back',      color: '#4f8dfd' },
-  legs:      { label: 'Legs',      color: '#1fa871' },
-  shoulders: { label: 'Shoulders', color: '#c99223' },
-  arms:      { label: 'Arms',      color: '#cf6de8' },
+  chest:     { label: 'Chest',     color: '#e95142' },
+  back:      { label: 'Back',      color: '#598fcd' },
+  legs:      { label: 'Legs',      color: '#bd980b' },
+  shoulders: { label: 'Shoulders', color: '#3cae5c' },
+  arms:      { label: 'Arms',      color: '#c072e0' },
   other:     { label: 'Other',     color: '#8b95a5' }
 };
 /* Order checked with a colorblind-safety validator: neighbours stay distinct. */
@@ -164,37 +164,34 @@ function oklchToHex(L, C, H) {
     return Math.round(v * 255).toString(16).padStart(2, '0');
   }).join('');
 }
-const FULL_BODY_COLOR = '#d9e0ec';
-function blendColor(counts) {
-  const big = ['chest', 'back', 'legs'].filter(g => counts[g] > 0);
-  if (!big.length) {
-    // shoulders / arms only: use whichever had more sets (mixing them looks like chest)
-    const small = ['shoulders', 'arms', 'other'].filter(g => counts[g] > 0).sort((p, q) => counts[q] - counts[p]);
-    return small.length ? GROUPS[small[0]].color : GROUPS.other.color;
+/* Calendar day colors mix like paint. Chest, back and legs are the painter's
+   three primaries (red, blue, yellow), mixed with the paint-inspired RYB color
+   cube of Gossett & Chen (2004): red + blue = purple, red + yellow = orange,
+   blue + yellow = green, all three = brown. Brightness is then kept in a band
+   that reads well on the dark background. Shoulder- or arm-only days are gray. */
+const RYB_CUBE = {
+  '000': [1, 1, 1], '100': [1, 0, 0], '010': [1, 0.84, 0], '001': [0.163, 0.373, 0.6],
+  '110': [1, 0.5, 0], '101': [0.5, 0, 0.5], '011': [0, 0.66, 0.2], '111': [0.2, 0.094, 0]
+};
+function rybToHex(r, y, b) {
+  const out = [0, 0, 0];
+  for (const k in RYB_CUBE) {
+    const w = (k[0] === '1' ? r : 1 - r) * (k[1] === '1' ? y : 1 - y) * (k[2] === '1' ? b : 1 - b);
+    for (let i = 0; i < 3; i++) out[i] += w * RYB_CUBE[k][i];
   }
-  const total = big.reduce((t, g) => t + counts[g], 0);
-  // all three trained, none small: a real full-body day gets its own color
-  if (big.length === 3 && Math.min(...big.map(g => counts[g])) / total >= 0.25) return FULL_BODY_COLOR;
-  // otherwise mix the two biggest along the color wheel (red->blue via purple,
-  // red->green via orange/gold, blue->green via teal); a small third group is ignored
-  big.sort((p, q) => counts[q] - counts[p]);
-  const A = hexToOklch(GROUPS[big[0]].color);
-  if (big.length === 1) return GROUPS[big[0]].color;
-  const B = hexToOklch(GROUPS[big[1]].color);
-  const t = counts[big[1]] / (counts[big[0]] + counts[big[1]]);
-  let dH = B.H - A.H;
-  if (dH > Math.PI) dH -= 2 * Math.PI;
-  if (dH < -Math.PI) dH += 2 * Math.PI;
-  let H = A.H + dH * t;
-  // skip the yellow-green (chartreuse) band, which looks sickly: snap to gold or green
-  const d0 = ((H * 180 / Math.PI) + 360) % 360;
-  if (d0 > 95 && d0 < 145) H = (d0 < 120 ? 90 : 150) * Math.PI / 180;
-  let L = A.L + (B.L - A.L) * t;
-  const C = A.C + (B.C - A.C) * t;
-  // yellow / yellow-green look olive when dark: lift them so they read gold
-  const deg = ((H * 180 / Math.PI) + 360) % 360;
-  if (deg > 45 && deg < 150) L = L + (0.80 - L) * Math.sin((deg - 45) / 105 * Math.PI);
-  return oklchToHex(L, Math.max(C, 0.13), H);
+  return '#' + out.map(v => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0')).join('');
+}
+const FULL_BODY_COLOR = null; // kept for older callers; full-body days are simply the paint mix
+function blendColor(counts) {
+  const c = counts.chest || 0, bk = counts.back || 0, lg = counts.legs || 0;
+  // shoulders / arms only: neutral gray, so it can't be mistaken for a paint mix
+  if (!(c + bk + lg)) return GROUPS.other.color;
+  const t = c + bk + lg;
+  let r = c / t, y = lg / t, b = bk / t;
+  const m = Math.max(r, y, b);
+  r /= m; y /= m; b /= m; // each pigment at full strength, in proportion
+  const k = hexToOklch(rybToHex(r, y, b));
+  return oklchToHex(Math.min(0.78, Math.max(0.62, k.L)), Math.min(Math.max(k.C, 0.05), 0.19), k.H);
 }
 
 /* ---------- reading notes-app text ---------- */
@@ -606,4 +603,4 @@ function sessionsFor(data, name, gym) {
 }
 
 /* Node test hook */
-if (typeof module !== 'undefined') module.exports = { readName, muscleInfo, lookupExercise, exWords, MUSCLE_GROUP, musclesOf, hardSets, muscleVolume, volumeZone, weekStart, MUSCLE_ORDER, blendColor, GROUPS, FULL_BODY_COLOR, parseNotes, dayInfo, nameKey, canon, registerName, guessMuscle, compareSet, setText };
+if (typeof module !== 'undefined') module.exports = { __oklch: hexToOklch, __hex: oklchToHex, readName, muscleInfo, lookupExercise, exWords, MUSCLE_GROUP, musclesOf, hardSets, muscleVolume, volumeZone, weekStart, MUSCLE_ORDER, blendColor, GROUPS, FULL_BODY_COLOR, parseNotes, dayInfo, nameKey, canon, registerName, guessMuscle, compareSet, setText };
