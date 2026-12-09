@@ -175,27 +175,20 @@ function normalizePlan(p) {
   return { days, goal: GOALS[p.goal] ? p.goal : PLAN_DEFAULT.goal };
 }
 function planDays(data, level) { const p = data.plan || normalizePlan(); return DAY_TYPES.filter(t => p.days[t] === level); }
-/* the range each muscle is judged against. Muscles trained on an every-week day use
-   your goal; muscles only on bonus days use the lighter stay-in-shape range;
-   muscles no planned day trains aren't flagged unless you train them. */
+/* The ranges are the same for everyone and come from the research (see GOALS.build),
+   so a weak split can't make the numbers look better than they are. Your plan only
+   decides which muscles are expected: one that no planned day trains reads
+   "Not in plan" instead of "Not trained" (and is still scored if you do train it). */
 function muscleTargets(data) {
-  const plan = data.plan || normalizePlan();
-  const goal = GOALS[plan.goal], lite = GOALS[plan.goal] === GOALS.max ? GOALS.build : GOALS.maintain;
-  const covered = level => new Set(planDays(data, level).flatMap(t => DAY_MUSCLES[t] || []));
-  const wk = covered('week'), bn = covered('bonus');
+  const covered = new Set(planDays(data, 'week').concat(planDays(data, 'bonus')).flatMap(t => DAY_MUSCLES[t] || []));
   const t = {};
-  MUSCLE_ORDER.forEach(m => {
-    t[m] = wk.has(m) ? Object.assign({ why: 'week' }, goal)
-      : bn.has(m) ? Object.assign({ why: 'bonus' }, goal.solid < lite.solid ? goal : lite)
-      : Object.assign({ why: 'off' }, GOALS.maintain);
-  });
+  MUSCLE_ORDER.forEach(m => { t[m] = Object.assign({ why: covered.has(m) ? 'plan' : 'off' }, GOALS.build); });
   return t;
 }
 function planSummary(data) {
   const wk = planDays(data, 'week'), bn = planDays(data, 'bonus');
   const list = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a[0];
-  return (wk.length ? list(wk) + ' every week' : 'No weekly days') + (bn.length ? ' · ' + list(bn) + ' as a bonus' : '') +
-    ' · ' + GOALS[(data.plan || normalizePlan()).goal].label;
+  return (wk.length ? list(wk) + ' every week' : 'No weekly days') + (bn.length ? ' · ' + list(bn) + ' as a bonus' : '');
 }
 
 function weekGoal(data, wk) {

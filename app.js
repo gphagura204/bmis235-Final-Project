@@ -685,7 +685,7 @@ function initBalance() {
     const from = addDays(state.week, -7 * (state.span - 1));
     const { vol, src } = muscleVolume(data, from, to);
     const v = {}, zones = {};
-    const tg = muscleTargets(data), goal = GOALS[data.plan.goal];
+    const tg = muscleTargets(data), goal = GOALS.build;
     MUSCLE_ORDER.forEach(m => { v[m] = Math.round(vol[m] / state.span * 2) / 2; zones[m] = volumeZone(v[m], tg[m]); });
     renderPlan();
     document.getElementById('zoneKey').innerHTML =
@@ -693,8 +693,7 @@ function initBalance() {
       '<span class="zk z-under"><i></i>▼ Low: under ' + goal.solid + ' sets</span>' +
       '<span class="zk z-solid"><i></i>✓ Solid: ' + goal.solid + '–' + (goal.high - 1) + '</span>' +
       '<span class="zk z-good"><i></i>✓ High: ' + goal.high + '–' + goal.over + '</span>' +
-      '<span class="zk z-over"><i></i>▲ Very high: over ' + goal.over + '</span>' +
-      (MUSCLE_ORDER.some(m => tg[m].why === 'bonus') ? '<span class="zk-note">Muscles only on bonus days use the lighter "' + (goal === GOALS.max ? GOALS.build : GOALS.maintain).label.toLowerCase() + '" range.</span>' : '');
+      '<span class="zk z-over"><i></i>▲ Very high: over ' + goal.over + '</span>';
 
     document.getElementById('weekTitle').textContent = state.span === 1
       ? fmtShort(state.week) + ' – ' + fmtShort(to)
@@ -728,7 +727,7 @@ function initBalance() {
       '<div class="mrow mscale" aria-hidden="true"><span></span><span class="mbar-axis">' + [goal.solid, goal.high, goal.over].map(x => '<i style="left:' + (x / MAX * 100) + '%">' + x + '</i>').join('') + '</span><span></span><span></span></div>' +
       MUSCLE_ORDER.map(m => {
         return '<div class="mrow z-' + zones[m] + '" data-m="' + m + '" tabindex="0">' +
-          '<span class="mname">' + MUSCLES[m].name + (tg[m].why === 'bonus' ? ' <small class="mtag" title="Only trained on a bonus day in your plan, so it\'s judged on the lighter range">bonus</small>' : '') + '</span>' +
+          '<span class="mname">' + MUSCLES[m].name + '' + '</span>' +
           '<span class="mbar"><i class="band soft" style="left:' + (tg[m].solid / MAX * 100) + '%;width:' + ((tg[m].high - tg[m].solid) / MAX * 100) + '%"></i><i class="band" style="left:' + (tg[m].high / MAX * 100) + '%;width:' + ((tg[m].over - tg[m].high) / MAX * 100) + '%"></i>' +
           '<i class="fill" style="width:' + (Math.min(v[m], MAX) / MAX * 100) + '%"></i></span>' +
           '<span class="mval">' + fmtNum(v[m]) + '</span>' +
@@ -744,17 +743,16 @@ function initBalance() {
     const open = box.querySelector('details') ? box.querySelector('details').open : location.hash === '#planBox';
     const seg = (name, opts, cur) => '<div class="seg" role="group" aria-label="' + name + '">' +
       Object.entries(opts).map(([k, lab]) => '<button type="button" data-plan="' + name + '" data-v="' + k + '" aria-pressed="' + (k === cur) + '">' + lab + '</button>').join('') + '</div>';
-    box.innerHTML = '<details' + (open ? ' open' : '') + '><summary><span class="plabel">Judged against your plan</span> <b>' + esc(planSummary(data)) + '</b> <span class="pchange">Change</span></summary>' +
+    box.innerHTML = '<details' + (open ? ' open' : '') + '><summary><span class="plabel">Your plan</span> <b>' + esc(planSummary(data)) + '</b> <span class="pchange">Change</span></summary>' +
       '<div class="planform">' +
-      '<p class="muted">Set which days you aim for each week and what you\'re training for. Low and High move to match, and the weekly goal on the Log and Calendar pages follows it too.</p>' +
+      '<p class="muted">Set which days you aim for each week. It sets your weekly goal on the Log and Calendar pages and which muscles you\'re expected to train. The Low/Solid/High ranges stay the same for everyone, because they come from the research.</p>' +
       DAY_TYPES.map(t => '<div class="prow"><span>' + t + ' day</span>' + seg(t, PLAN_LEVELS, data.plan.days[t]) + '</div>').join('') +
-      '<div class="prow"><span>Goal</span>' + seg('goal', Object.fromEntries(Object.entries(GOALS).map(([k, g]) => [k, g.label])), data.plan.goal) + '</div>' +
-      '<p class="pblurb">' + esc(GOALS[data.plan.goal].blurb) + '</p></div></details>';
+      '</div></details>';
   }
   document.getElementById('planBox').addEventListener('click', e => {
     const b = e.target.closest('[data-plan]');
     if (!b) return;
-    if (b.dataset.plan === 'goal') data.plan.goal = b.dataset.v; else data.plan.days[b.dataset.plan] = b.dataset.v;
+    data.plan.days[b.dataset.plan] = b.dataset.v;
     saveData(data);
     render();
   });
