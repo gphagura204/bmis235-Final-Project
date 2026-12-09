@@ -41,12 +41,12 @@ function initLog() {
 
   function workoutToDraft(w) {
     return {
-      id: w.id, date: w.date, gym: w.gym, type: w.type || dayInfo(data, w).primary,
+      id: w.id, date: w.date, gym: w.gym, type: w.type || dayInfo(data, w).primary, note: w.note || '', cardio: w.cardio || '',
       exercises: w.exercises.map(ex => ({
-        name: canon(data, ex.name),
+        name: canon(data, ex.name), warmup: ex.warmup || '',
         sets: ex.sets.map(s => ({
           weight: s.weight == null ? '' : String(s.weight), reps: s.reps == null ? '' : String(s.reps), rir: s.rir || '',
-          perDB: !!s.perDB, note: s.note || '', repsText: s.repsText || ''
+          perDB: !!s.perDB, note: s.note || '', comment: s.comment || '', repsText: s.repsText || ''
         }))
       }))
     };
@@ -100,15 +100,15 @@ function initLog() {
   /* draft -> saved workout shape (only sets with a number in them) */
   function draftToWorkout(d) {
     return {
-      id: d.id || uid(), date: d.date, gym: d.gym, type: d.type || null, note: '',
+      id: d.id || uid(), date: d.date, gym: d.gym, type: d.type || null, note: d.note || '', cardio: d.cardio || '',
       exercises: d.exercises.filter(ex => ex.name.trim()).map(ex => ({
-        name: cleanName(ex.name), warmup: '',
+        name: cleanName(ex.name), warmup: ex.warmup || '',
         sets: ex.sets.filter(s => !s.planned).map(s => {
           const reps = s.reps === '' ? null : parseInt(s.reps, 10);
           const keepText = s.repsText && reps === parseInt(s.repsText.replace(/[~><]/g, ''), 10);
           return {
             weight: numOrNull(s.weight), perDB: !!s.perDB, reps: isNaN(reps) ? null : reps,
-            repsText: keepText ? s.repsText : '', rir: String(s.rir || '').trim(), note: s.note || ''
+            repsText: keepText ? s.repsText : '', rir: String(s.rir || '').trim(), note: s.note || '', comment: s.comment || ''
           };
         }).filter(s => s.weight != null || s.reps != null)
       })).filter(ex => ex.sets.length)
@@ -511,6 +511,7 @@ function initCalendar() {
         '<div class="dgym" style="font-size:14px">' + fmtDate(w.date, true) + (w.gym === 'College' ? ' · <span class="gympill">College</span>' : '') + (w.note ? ' · note: ' + esc(w.note) : '') + '</div>' +
         breakdownHTML(info.counts) +
         '<ul class="exlist">' + exs + '</ul>' +
+        (w.cardio ? '<p class="dgym" style="margin:0 0 10px">Cardio: ' + esc(w.cardio) + '</p>' : '') +
         '<div class="actions"><a class="btn small" href="log.html?edit=' + w.id + '">Edit</a>' +
         '<button class="btn ghost small copybtn" data-copy="' + w.id + '" title="Copy in notes format">Copy</button>' +
         '<button class="btn danger small" data-del="' + w.id + '">Delete</button></div></div>';
@@ -1036,6 +1037,7 @@ function initImport() {
   let parsed = null; // { workouts, problems }
   const reviewBlock = document.getElementById('reviewBlock');
   const reviewList = document.getElementById('reviewList');
+  document.getElementById('yearInput').value = new Date().getFullYear();
 
   document.getElementById('readBtn').onclick = () => {
     const text = document.getElementById('notesInput').value;
@@ -1124,10 +1126,10 @@ function initImport() {
     const keep = parsed.workouts.filter(w => w.include);
     keep.forEach(w => {
       const clean = {
-        id: uid(), date: w.date, gym: w.gym, type: null, note: w.note,
+        id: uid(), date: w.date, gym: w.gym, type: null, note: w.note, cardio: w.cardio || '',
         exercises: w.exercises.map(ex => ({
           name: ex.name, warmup: ex.warmup,
-          sets: ex.sets.filter(s => s.weight != null || s.reps != null).map(s => ({ weight: s.weight, perDB: s.perDB, reps: s.reps, repsText: s.repsText, rir: s.rir, note: s.note }))
+          sets: ex.sets.filter(s => s.weight != null || s.reps != null).map(s => ({ weight: s.weight, perDB: s.perDB, reps: s.reps, repsText: s.repsText, rir: s.rir, note: s.note, comment: s.comment || '' }))
         })).filter(ex => ex.sets.length)
       };
       clean.exercises.forEach(ex => registerName(data, ex.name));
@@ -1221,7 +1223,7 @@ function initImport() {
       const d = JSON.parse(txt);
       if (!d || !Array.isArray(d.workouts)) throw new Error('bad');
       if (!confirm('Replace everything here with the ' + d.workouts.length + ' workouts in this backup?')) return;
-      data = { workouts: d.workouts, aliases: d.aliases || {}, muscles: d.muscles || {}, targets: d.targets || {}, autoMerged: d.autoMerged || [], keepApart: d.keepApart || [] };
+      data = normalizeData(d);
       tidyData(data); saveData(data); renderExercises();
       bmsg.innerHTML = msgHTML('Restored ' + d.workouts.length + ' workouts.');
     }).catch(() => { bmsg.innerHTML = msgHTML('That file isn\'t a Lift Log backup.', true); });
@@ -1229,7 +1231,7 @@ function initImport() {
   };
   document.getElementById('wipeBtn').onclick = () => {
     if (!confirm('Delete ALL workouts saved in this browser? Download a backup first if you might want them.')) return;
-    data = { workouts: [], aliases: {}, muscles: {}, targets: {}, autoMerged: [], keepApart: [] };
+    data = normalizeData({ keyV: KEY_VERSION });
     saveData(data); saveDraft(null); renderExercises();
     bmsg.innerHTML = msgHTML('All data deleted.');
   };

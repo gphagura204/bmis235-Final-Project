@@ -39,7 +39,7 @@ Seated Cable Row|Cable Row|Seated Row|Close Grip Row|Wide Grip Row|Machine Row|L
 Barbell Row|Bent Over Row|Bent Over Barbell Row|Pendlay Row|Yates Row|Underhand Row = back 1, biceps .5, shoulders .5
 Dumbbell Row|One Arm Row|Single Arm Row|Single Arm Dumbbell Row|Kroc Row|Bench Supported Row = back 1, biceps .5, shoulders .5
 T Bar Row|Tbar Row|Chest Supported Row|Chest Supported T Bar Row|Seal Row|Meadows Row|Inverted Row|Hammer Strength Row|Iso Row|Iso Lateral Row|Pendulum Row = back 1, biceps .5, shoulders .5
-Straight Arm Pulldown|Straight Arm Pushdown|Lat Prayer|Rope Pullover = back 1
+Straight Arm Pulldown|Straight Arm Pushdown|Lat Pushdown|Standing Lat Pushdown|Standing Lat Pulldown|Straight Arm Lat Pulldown|Lat Prayer|Rope Pullover = back 1
 Shrug|Barbell Shrug|Dumbbell Shrug|Trap Bar Shrug|Smith Shrug|Machine Shrug = back 1
 Deadlift|Conventional Deadlift|Sumo Deadlift|Trap Bar Deadlift|Hex Bar Deadlift|Barbell Deadlift = glutes 1, hamstrings .5, quads .5, back .5
 Rack Pull|Block Pull = back 1, glutes .5, hamstrings .5

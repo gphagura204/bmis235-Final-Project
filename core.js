@@ -37,12 +37,18 @@ function fmtDate(iso, withYear) {
 }
 
 /* ---------- storage ---------- */
+/* shape any saved or restored object into the current format */
+function normalizeData(d) {
+  const data = { workouts: d.workouts || [], aliases: d.aliases || {}, muscles: d.muscles || {}, targets: d.targets || {}, autoMerged: d.autoMerged || [], keepApart: d.keepApart || [], keyV: d.keyV || 1 };
+  if (data.keyV < KEY_VERSION) rekeyNames(data);
+  return data;
+}
 function loadData() {
   try {
     const d = JSON.parse(localStorage.getItem(STORE_KEY));
-    if (d && Array.isArray(d.workouts)) return { workouts: d.workouts, aliases: d.aliases || {}, muscles: d.muscles || {}, targets: d.targets || {}, autoMerged: d.autoMerged || [], keepApart: d.keepApart || [] };
+    if (d && Array.isArray(d.workouts)) return normalizeData(d);
   } catch (e) { /* fall through to empty */ }
-  return { workouts: [], aliases: {}, muscles: {}, targets: {}, autoMerged: [], keepApart: [] };
+  return normalizeData({});
 }
 function saveData(data) { if (typeof autoMerge === 'function') autoMerge(data); localStorage.setItem(STORE_KEY, JSON.stringify(data)); }
 function loadDraft() { try { return JSON.parse(localStorage.getItem(DRAFT_KEY)); } catch (e) { return null; } }
@@ -54,14 +60,31 @@ function sortedWorkouts(data) { return data.workouts.slice().sort((a, b) => b.da
    "Cable Wide Grip Pulldowns" = "Wide Grip Pulldown", "Smith Incline Press" = "Incline Smith Press".
    Anything else can be merged by hand on the Import page. */
 const FILLER = new Set(['cable', 'the', 'a', 'machine']);
+/* Cable and machine versions of a lift are different lifts ("Machine Lateral Raise" at 90 lb
+   is not "Cable Lateral Raise" at 15), so the key keeps those words. Version 1 dropped them. */
+const KEY_VERSION = 2;
 function nameKey(name) {
   return String(name).toLowerCase()
     .replace(/dumbbells?/g, 'db')
     .replace(/[^a-z0-9 ]+/g, ' ')
     .split(/\s+/)
-    .filter(w => w && !FILLER.has(w))
+    .filter(w => w && w !== 'the' && w !== 'a')
     .map(w => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss')) ? w.slice(0, -1) : w)
     .sort().join(' ');
+}
+/* rebuild the name links under the current key, keeping automatic merges */
+function rekeyNames(data) {
+  data.aliases = {};
+  data.workouts.forEach(w => w.exercises.forEach(ex => registerName(data, ex.name)));
+  (data.autoMerged || []).forEach(m => {
+    m.keys = [nameKey(m.from)];
+    data.aliases[nameKey(m.from)] = m.to;
+    data.workouts.forEach(w => w.exercises.forEach(ex => {
+      const k = nameKey(ex.name);
+      if (tidyName(cleanName(ex.name)) === m.from && !m.keys.includes(k)) { data.aliases[k] = m.to; m.keys.push(k); }
+    }));
+  });
+  data.keyV = KEY_VERSION;
 }
 function cleanName(n) { return String(n).replace(/\s+/g, ' ').replace(/[\s:.,;-]+$/, '').trim(); }
 function canon(data, name) { const k = nameKey(name); return tidyName(data.aliases[k] || cleanName(name)); }
@@ -210,29 +233,80 @@ const MONTH_PAT = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|j
 const DATE_HEAD = new RegExp('^\\s*' + MONTH_PAT + '\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b\\s*:?\\s*(.*)$', 'i');
 const DATE_MIDLINE = new RegExp('(' + MONTH_PAT.slice(1, -1) + ')\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?\\s*:', 'gi');
 
+/* One "SET n;" line -> weight, reps, RIR. Reads how people actually write:
+   "140 for 8 reps RIR 0-1", "60 for 10 RIR 1" (no "reps"), "50s for 6 1/2 reps",
+   "110 + extra for 10", "65 extra for 10", "175/145 + extra drop set for 8",
+   "50 till failure", "35 for 12 Warmup", "1-2 RIR", "RIR .5", "RIR 1/2",
+   and slips like "for for", "gor 8", "fir 5", "10 eps". */
 function parseSetBody(body) {
-  const s = { weight: null, perDB: false, reps: null, repsText: '', rir: '', note: '', raw: body.trim(), flag: '' };
-  const b = body.replace(/\bfor\s+for\b/gi, 'for');
-  const w = b.match(/^\s*(\d+(?:\.\d+)?)\s*(s\b)?\s*(\+\s*extra)?/i);
-  if (w) { s.weight = parseFloat(w[1]); s.perDB = !!w[2]; if (w[3]) s.note = '+ extra'; }
-  const r = b.match(/for\s+([~><]?\s*\d+(?:\s*-\s*\d+)?)\s*reps?/i);
-  if (r) { s.repsText = r[1].replace(/\s+/g, ''); s.reps = parseInt(s.repsText.replace(/[~><]/g, ''), 10); }
-  const parts = b.split(/\breps?\b/i);
-  const after = parts.length > 1 ? parts.slice(1).join(' ') : '';
-  const m = (after.replace(/rir/i, ' ').match(/~?\s*-?\d+(?:\s*-\s*-?\d+)?/) || [''])[0];
-  s.rir = m.replace(/\s+/g, '');
+  const s = { weight: null, perDB: false, reps: null, repsText: '', rir: '', note: '', comment: '', raw: String(body).trim(), flag: '' };
+  let b = ' ' + String(body).replace(/[‐-―−]/g, '-') + ' ';
+  b = b.replace(/\b(fir|foe|gor|fro|fpr|fot|dor)\b/gi, 'for').replace(/\bfor\s+for\b/gi, 'for').replace(/\b(eps|rep|resp|repa)\b/gi, 'reps');
+  const notes = [];
+  const failure = /\b(till?|to|until)\s+failure\b|\bfailure\b|\bfinisher\b|\bamrap\b/i.test(b);
+  if (/\bfinisher\b/i.test(b)) notes.push('finisher'); else if (failure) notes.push('till failure');
+  const warm = /\bwarm\s?-?up\b/i.test(b);
+  if (warm) notes.push('warmup');
+  const both = b.match(/\(([^)]*)\)/);
+  if (both) notes.push(both[1].trim().toLowerCase());
+  b = b.replace(/\([^)]*\)/g, ' ');
+  // weight, with an optional "/145" drop and "s" for dumbbells
+  const w = b.match(/^\s*(\d*\.?\d+)\s*(s\b)?(?:\s*\/\s*(\d*\.?\d+)\s*(s\b)?)?/i);
+  let rest = b;
+  if (w) {
+    s.weight = parseFloat(w[1]); s.perDB = !!(w[2] || w[4]);
+    if (w[3]) notes.push('drop set to ' + w[3].replace(/^\./, '0.'));
+    rest = b.slice(w.index + w[0].length);
+  }
+  if (/drop\s?set/i.test(rest) && !notes.some(n => n.startsWith('drop'))) notes.push('drop set');
+  // "+ extra", "+ 2 extra", "extra extra", "65 extra", a lone "+"
+  if (/\bextra\b|^\s*\+/i.test(rest)) s.note = '+ extra';
+  rest = rest.replace(/\+?\s*\d*\s*extra(\s+extra)*/gi, ' ').replace(/^\s*\+/, ' ').replace(/drop\s?set/gi, ' ');
+  // reps: the number after "for", else a number followed by "reps"
+  const NUM = '[~><]?\\s*-?\\d*\\.?\\d+(?:\\s+1\\/2|\\s*½)?(?:\\s*-\\s*\\d+)?';
+  let r = rest.match(new RegExp('\\bfor\\s+(?:\\+\\s*)?(' + NUM + ')', 'i')) || rest.match(new RegExp('(' + NUM + ')\\s*reps?\\b', 'i'));
+  let repsEnd = 0;
+  if (r) {
+    const t = r[1].replace(/\s+/g, ' ').trim();
+    const half = /1\/2|½/.test(t);
+    const n = Math.abs(parseFloat(t.replace(/[~><\s]/g, '').replace(/1\/2|½/, '')));
+    if (!isNaN(n)) {
+      s.reps = Math.floor(n);
+      s.repsText = t.replace(/^-/, '').replace(/\s*1\/2|\s*½/, '½').replace(/\s+/g, '');
+      if (half) s.repsText = s.repsText.replace(/½?$/, '½').replace(/½½/, '½');
+      if (s.repsText === String(s.reps)) s.repsText = '';
+    }
+    repsEnd = r.index + r[0].length;
+  }
+  // RIR: after the word "RIR", before it ("1-2 RIR"), or a bare range after the reps
+  const RIRNUM = '~?\\s*-?(?:\\d*\\.\\d+|\\d+(?:\\s*\\/\\s*\\d+)?)(?:\\s*-\\s*-?\\d*\\.?\\d+)?';
+  let m = rest.match(new RegExp('\\brir\\b\\s*[:=]?\\s*(' + RIRNUM + ')', 'i')) || rest.match(new RegExp('(' + RIRNUM + ')\\s*rir\\b', 'i'));
+  if (!m && r) {
+    const after = rest.slice(repsEnd).replace(/\breps?\b/i, ' ');
+    m = after.match(new RegExp('^\\s*(' + RIRNUM + ')\\s*$'));
+  }
+  if (m) {
+    let v = m[1].replace(/\s+/g, '');
+    v = v.replace(/^(~?-?)(\d+)\/(\d+)$/, (x, pre, a, c) => pre + fmtNum(+a / +c)).replace(/(^|[~-])\.(\d)/g, '$10.$2');
+    s.rir = v;
+  }
+  if (failure && !s.rir) s.rir = '0';
+  s.comment = notes.join(', ');
   const missing = [];
   if (s.weight == null) missing.push('weight');
-  if (s.reps == null) missing.push('reps');
+  if (s.reps == null && !failure) missing.push('reps');
   if (missing.length) s.flag = 'Missing ' + missing.join(' and ');
   return s;
 }
+
+const CARDIO = /^(treadmill|incline walk|walk(ing)?|run(ning)?|jog(ging)?|bike|cycl(e|ing)|spin|elliptical|stair\s?master|stairs|stepper|rowing machine|rower|erg|swim(ming)?|jump rope|cardio|sauna|stretch(ing)?)\b/i;
 
 /* Returns { workouts, problems } — problems are lines it couldn't read. */
 function parseNotes(text, year) {
   const workouts = [], problems = [];
   const lines = String(text).replace(/\r/g, '').replace(DATE_MIDLINE, '\n$&').split('\n');
-  let w = null, ex = null;
+  const today = todayISO();
+  let w = null, ex = null, cardio = null;
   lines.forEach(raw => {
     const line = raw.trim();
     if (!line) return;
@@ -240,26 +314,37 @@ function parseNotes(text, year) {
     if (d && !/^set\b/i.test(line)) {
       const mon = MONTHS[d[1].slice(0, 3).toLowerCase()];
       const day = parseInt(d[2], 10);
-      const note = d[3].trim();
-      w = {
-        id: uid(),
-        date: year + '-' + String(mon + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0'),
-        gym: /college/i.test(note) ? 'College' : 'Regular',
-        type: null,
-        note: note,
-        exercises: []
-      };
-      workouts.push(w); ex = null; return;
+      const note = d[3].trim().replace(/^[:\-\s]+/, '');
+      const iso = y => y + '-' + String(mon + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+      // notes run up to today, so a date that would be in the future is from last year
+      let date = iso(year);
+      if (date > today && year === +today.slice(0, 4)) date = iso(year - 1);
+      w = { id: uid(), date: date, gym: /college/i.test(note) ? 'College' : 'Regular', type: null, note: note, cardio: '', exercises: [] };
+      workouts.push(w); ex = null; cardio = null; return;
     }
-    const e = line.match(/^(\d{1,2})\s*[.)]\s*(.+)$/);
-    if (e && w) {
-      const pieces = e[2].split(/\s+-\s+/);
-      ex = { name: tidyName(cleanName(pieces[0])), warmup: pieces.slice(1).join(' - ').replace(/\.$/, '').trim(), sets: [] };
+    const s = line.match(/^set\s*(\d+)?\s*[;,:.]?\s*(.*)$/i);
+    if (s && ex) { ex.sets.push(parseSetBody(s[2])); return; }
+    if (!w) { problems.push({ line: line, why: 'No date above it' }); return; }
+    // "Incline: 4" / "Speed: 4" after a cardio line
+    const kv = line.match(/^([A-Za-z][A-Za-z ]{0,18}):\s*([\d.]+\s*\w*)$/);
+    if (kv && cardio !== null) { w.cardio += ', ' + kv[1].trim().toLowerCase() + ' ' + kv[2].trim(); return; }
+    if (kv) { problems.push({ line: line, why: 'Not an exercise or a set' }); return; }
+    // an exercise: "1. Name", "1.Name", "8 Name", "4. . Name", or a bare name
+    const e = line.match(/^(?:(\d{1,2})\s*[.)]?[\s.]*)?([A-Za-z].*)$/);
+    if (e && (e[1] || !/\d/.test(e[2]) || /[a-z]{3,}/i.test(e[2]))) {
+      const pieces = e[2].split(/\s+-\s+|\s*:\s*/);
+      const name = cleanName(pieces[0]);
+      const extra = pieces.slice(1).join(' ').replace(/\.$/, '').trim();
+      if (CARDIO.test(name)) {
+        cardio = name + (extra ? ' ' + extra : '');
+        w.cardio = (w.cardio ? w.cardio + '; ' : '') + cardio;
+        ex = null; return;
+      }
+      cardio = null;
+      ex = { name: tidyName(name), warmup: extra, sets: [] };
       w.exercises.push(ex); return;
     }
-    const s = line.match(/^set\s*(\d+)\s*[;,:.]?\s*(.*)$/i);
-    if (s && ex) { ex.sets.push(parseSetBody(s[2])); return; }
-    problems.push({ line: line, why: w ? (ex ? "Didn't look like a set" : 'No exercise above it') : 'No date above it' });
+    problems.push({ line: line, why: ex ? "Didn't look like a set" : 'No exercise above it' });
   });
   return { workouts, problems };
 }
@@ -285,7 +370,8 @@ function setText(s) {
   if (!s) return '';
   const w = s.weight == null ? '?' : fmtNum(s.weight) + (s.perDB ? 's' : '');
   const r = s.reps == null ? '?' : (s.repsText || String(s.reps));
-  return w + ' × ' + r + (s.rir ? ' · RIR ' + s.rir : '') + (s.note ? ' (' + s.note + ')' : '');
+  const extra = [s.note, s.comment].filter(Boolean).join(', ');
+  return w + ' × ' + r + (s.rir ? ' · RIR ' + s.rir : '') + (extra ? ' (' + extra + ')' : '');
 }
 
 /* Compare a set being typed with the same set number last time. */
@@ -463,31 +549,37 @@ function tidyName(name) {
   try {
     const hit = lookupExercise(raw);
     const typed = String(raw).toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\bpec\s?(dec|dek)k?\b/g, 'pec deck').split(/\s+/).filter(Boolean);
-    const equip = typed.filter(t => t === 'cable' || t === 'machine');
+    // "smith machine" is the Smith; otherwise cable/machine go first: "Machine Single Arm Reverse Fly"
+    const smith = typed.includes('smith');
+    const equip = typed.filter(t => t === 'cable' || (t === 'machine' && !smith));
     if (hit && !hit.guessed) {
       const want = new Set(readName(raw));
       const have = new Set(exWords(hit.name));
       if ([...want].every(w => have.has(w))) {
         // the standard name says everything they wrote; put back cable/machine if the list dropped it
-        const missing = equip.filter(e => !hit.name.toLowerCase().includes(e)).map(titleWord);
-        out = (missing.length ? missing.join(' ') + ' ' : '') + hit.name;
-        return (TIDY_CACHE[raw] = out);
+        let name = hit.name;
+        if (equip.includes('machine') && !equip.includes('cable')) name = name.replace(/^Cable /, '');
+        const missing = equip.filter(e => !name.toLowerCase().includes(e)).map(titleWord);
+        out = (missing.length ? missing.join(' ') + ' ' : '') + name;
+        return (TIDY_CACHE[raw] = finishName(out));
       }
     }
     if (hit) {
       // recognized, with extra detail: their words, expanded and corrected
-      const words = [];
-      typed.forEach(t => {
-        if (FILLER.has(t)) { if (t === 'cable' || t === 'machine') words.push(t); return; }
-        const exp = ABBREV[t] !== undefined ? ABBREV[t] : t;
-        exWords(exp).forEach(w => fixWord(w).forEach(f => words.push(f)));
-      });
-      if (words.length) out = words.map(titleWord).join(' ');
+      // join split words first ("skull crushers" -> skullcrusher), then expand shorthand
+      const expanded = exWords(typed.filter(t => !FILLER.has(t)).join(' ')).map(t => (ABBREV[t] !== undefined ? ABBREV[t] : t)).join(' ');
+      const words = [...new Set(equip)];
+      exWords(expanded).forEach(w => fixWord(w).forEach(f => words.push(f)));
+      if (words.length) out = finishName(words.map(titleWord).join(' '));
     } else if (raw === raw.toLowerCase()) {
       out = typed.map(titleWord).join(' ');
     }
   } catch (e) { out = raw; }
   return (TIDY_CACHE[raw] = out);
+}
+/* the common name for a few words people shorten */
+function finishName(n) {
+  return n.replace(/\bLat Raise\b/g, 'Lateral Raise').replace(/\bSkullcrusher\b/g, 'Skull Crusher').replace(/\bPull Up\b/g, 'Pull-Up').replace(/\s+/g, ' ').trim();
 }
 /* bring names saved before spelling fixes in line */
 function tidyData(data) {
@@ -506,8 +598,10 @@ function tidyData(data) {
 
 /* the words of a typed name after shorthand and typo fixes */
 function readName(name) {
-  const expanded = String(name).toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\bpec\s?(dec|dek)k?\b/g, 'pec deck').split(/\s+/).filter(Boolean)
-    .map(t => (ABBREV[t] !== undefined ? ABBREV[t] : t)).join(' ');
+  const typed = String(name).toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\bpec\s?(dec|dek)k?\b/g, 'pec deck').split(/\s+/).filter(Boolean);
+  // join split words first ("skull crushers" -> skullcrusher) unless that loses a word, then expand shorthand
+  const joined = exWords(typed.join(' '));
+  const expanded = (joined.length ? joined : typed).map(t => (ABBREV[t] !== undefined ? ABBREV[t] : t)).join(' ');
   const out = [];
   exWords(expanded).forEach(w => fixWord(w).forEach(f => out.push(f)));
   return out;
@@ -531,7 +625,9 @@ function lookupExercise(name) {
   let best = null;
   dbIndex().forEach(e => {
     if (!e.words.length || !e.words.every(w => have.has(w))) return;
-    if (!best || e.words.length > best.words.length) best = e;
+    // most words wins; on a tie, the entry naming a defining word ("hammer", "incline") wins
+    const sc = e.words.length + 0.5 * e.words.filter(w => DEFINING_WORDS.has(w)).length;
+    if (!best || sc > best.sc) best = Object.assign({}, e, { sc });
   });
   if (best) return (LOOKUP_CACHE[key] = { name: best.name, muscles: best.muscles, group: best.group, fam: best.fam, guessed: false });
   // prediction: score shared words, penalize words the typed name doesn't have
@@ -595,7 +691,7 @@ function musclesOf(data, name) { return muscleInfo(data, name).muscles; }
 /* a "hard" set: logged RIR of 4 or less, or (no RIR written) at least 80% of
    that exercise's top weight that day - lighter un-rated sets read as warm-ups */
 function rirValue(rir) {
-  const m = String(rir || '').match(/(-?\d+(?:\.\d+)?)(?:\s*(?:-|–|to)\s*(-?\d+(?:\.\d+)?))?/);
+  const m = String(rir || '').match(/(-?\d*\.?\d+)(?:\s*(?:-|–|to)\s*(-?\d*\.?\d+))?/);
   if (!m) return null;
   return m[2] == null ? Number(m[1]) : (Number(m[1]) + Number(m[2])) / 2;
 }
@@ -603,6 +699,7 @@ function hardSets(ex) {
   const sets = realSets(ex);
   const top = Math.max(0, ...sets.map(s => s.weight || 0));
   return sets.filter(s => {
+    if (/warmup/.test(s.comment || '')) return false;
     const r = rirValue(s.rir);
     if (r != null) return r <= 4;
     if (s.weight == null || !top) return true;
@@ -816,9 +913,10 @@ function workoutToNotes(data, w) {
     realSets(ex).forEach((x, j) => {
       const wt = x.weight == null ? '' : fmtNum(x.weight) + (x.perDB ? 's' : '') + (x.note ? ' ' + x.note : '');
       const reps = x.repsText || (x.reps == null ? '' : String(x.reps));
-      lines.push('SET ' + (j + 1) + '; ' + wt + ' for ' + reps + ' reps' + (x.rir ? ' RIR ' + x.rir : ''));
+      lines.push('SET ' + (j + 1) + '; ' + wt + (reps ? ' for ' + reps + ' reps' : '') + (x.rir ? ' RIR ' + x.rir : '') + (x.comment ? ' (' + x.comment + ')' : ''));
     });
   });
+  if (w.cardio) lines.push(w.cardio);
   return lines.join('\n');
 }
 
@@ -834,7 +932,10 @@ function workoutToNotes(data, w) {
 const MOD_WORDS = new Set(['dumbbell', 'barbell', 'smith', 'cable', 'machine', 'ez', 'kettlebell', 'band', 'bodyweight',
   'incline', 'decline', 'flat', 'wide', 'close', 'neutral', 'reverse', 'single', 'seated', 'standing', 'lying',
   'hammer', 'preacher', 'front', 'rear', 'sumo', 'romanian', 'pause', 'deficit', 'bulgarian', 'goblet', 'overhead',
-  'behind', 'low', 'high', 'landmine', 'trap', 'hex', 'chest', 'supported']);
+  'behind', 'low', 'high', 'landmine', 'trap', 'hex', 'chest', 'supported', 'mid', 'narrow', 'rope', 'straight', 'v']);
+/* words that make a different lift: one name having it and the other not means two lifts
+   ("Dumbbell Curl" is not "Dumbbell Hammer Curl"; flat "Dumbbell Bench Press" is not incline) */
+const DEFINING_WORDS = new Set(['incline', 'decline', 'hammer', 'preacher', 'reverse', 'overhead', 'front', 'rear', 'sumo', 'romanian', 'bulgarian', 'goblet', 'landmine', 'behind']);
 function autoMerge(data) {
   if (!data.autoMerged) data.autoMerged = [];
   if (!data.keepApart) data.keepApart = [];
@@ -849,7 +950,12 @@ function autoMerge(data) {
   const med = a => { const b = a.slice().sort((x, y) => x - y); return b[Math.floor(b.length / 2)]; };
   const list = Object.values(info).map(it => {
     const hit = lookupExercise(it.n);
-    return Object.assign(it, { fam: hit && !hit.guessed ? hit.fam : null, mods: new Set(readName(it.n).filter(x => MOD_WORDS.has(x))) });
+    const words = readName(it.n);
+    // "pulldown" and "pushdown" are one letter apart: "V Bar Pulldown" at pushdown weights is a typo
+    const pp = words.includes('pulldown') || words.includes('pushdown') ? words.map(x => (x === 'pulldown' ? 'pushdown' : x)).sort().join(' ') : null;
+    const typedWords = it.n.toLowerCase().split(/[^a-z]+/);
+    const mods = new Set(words.concat(typedWords.filter(x => x === 'cable' || x === 'machine')).filter(x => MOD_WORDS.has(x)));
+    return Object.assign(it, { fam: hit && !hit.guessed ? hit.fam : null, pp, mods });
   }).filter(it => it.fam != null);
   const subset = (a, b) => [...a].every(x => b.has(x));
   const apart = (a, b) => data.keepApart.some(p => (p[0] === a && p[1] === b) || (p[0] === b && p[1] === a));
@@ -863,8 +969,9 @@ function autoMerge(data) {
   };
   let changed = false;
   for (const a of list) for (const b of list) {
-    if (a === b || a.gone || b.gone || a.fam !== b.fam) continue;
+    if (a === b || a.gone || b.gone || (a.fam !== b.fam && !(a.pp && a.pp === b.pp))) continue;
     if (!(subset(a.mods, b.mods) || subset(b.mods, a.mods))) continue;
+    if ([...DEFINING_WORDS].some(x => a.mods.has(x) !== b.mods.has(x))) continue;
     if ([...a.days].some(d => b.days.has(d)) || apart(a.n, b.n) || !similar(a, b)) continue;
     const last = x => [...x.days].sort().pop();
     const [to, from] = b.sessions > a.sessions || (b.sessions === a.sessions && last(b) > last(a)) ? [b, a] : [a, b];
