@@ -64,8 +64,8 @@ function nameKey(name) {
     .sort().join(' ');
 }
 function cleanName(n) { return String(n).replace(/\s+/g, ' ').replace(/[\s:.,;-]+$/, '').trim(); }
-function canon(data, name) { const k = nameKey(name); return data.aliases[k] || cleanName(name); }
-function registerName(data, name) { const k = nameKey(name); if (k && !data.aliases[k]) data.aliases[k] = cleanName(name); }
+function canon(data, name) { const k = nameKey(name); return tidyName(data.aliases[k] || cleanName(name)); }
+function registerName(data, name) { const k = nameKey(name); if (k && !data.aliases[k]) data.aliases[k] = tidyName(cleanName(name)); }
 function mergeNames(data, fromName, toName) {
   for (const k in data.aliases) if (data.aliases[k] === fromName) data.aliases[k] = toName;
   delete data.muscles[fromName];
@@ -254,7 +254,7 @@ function parseNotes(text, year) {
     const e = line.match(/^(\d{1,2})\s*[.)]\s*(.+)$/);
     if (e && w) {
       const pieces = e[2].split(/\s+-\s+/);
-      ex = { name: cleanName(pieces[0]), warmup: pieces.slice(1).join(' - ').replace(/\.$/, '').trim(), sets: [] };
+      ex = { name: tidyName(cleanName(pieces[0])), warmup: pieces.slice(1).join(' - ').replace(/\.$/, '').trim(), sets: [] };
       w.exercises.push(ex); return;
     }
     const s = line.match(/^set\s*(\d+)\s*[;,:.]?\s*(.*)$/i);
@@ -446,6 +446,68 @@ function fixWord(w) {
   }
   return [w];
 }
+/* Fix spelling in a name for display, keeping the person's own wording:
+   "Barbelk WristCurls" -> "Barbell Wrist Curls". Only words the exercise list
+   knows are corrected, and only when the whole name matches an exercise, so
+   a name the site doesn't recognize is never "fixed" into something else.
+   Shorthand like DB or RDL is left as written. */
+const TIDY_CACHE = {};
+function tidyName(name) {
+  const raw = String(name || '');
+  if (raw in TIDY_CACHE) return TIDY_CACHE[raw];
+  let out = raw;
+  try {
+    const hit = lookupExercise(raw);
+    if (hit && !hit.guessed) {
+      const V = vocab();
+      out = raw.split(/(\s+)/).map(tok => {
+        if (!tok.trim()) return tok;
+        const m = tok.match(/^([^A-Za-z0-9]*)([A-Za-z]+)([^A-Za-z0-9]*)$/);
+        if (!m) return tok;
+        const word = m[2], low = word.toLowerCase();
+        const title = w => w.charAt(0).toUpperCase() + w.slice(1);
+        // a common misspelling in the shorthand list ("barbel", "dumbell"): use the right word
+        const SPELL = { dumbell: 'dumbbell', dumbel: 'dumbbell', dumbells: 'dumbbells', barbel: 'barbell', bicept: 'bicep', bicepts: 'biceps', calfs: 'calf', tricept: 'tricep', tricepts: 'triceps' };
+        if (SPELL[low]) return m[1] + title(SPELL[low]) + m[3];
+        if (low.length <= 3 || ABBREV[low] !== undefined || FILLER.has(low)) return tok;
+        const plural = low.length > 3 && low.endsWith('s') && !low.endsWith('ss');
+        const base = plural ? low.slice(0, -1) : low;
+        if (V.has(low) || V.has(base)) return tok;
+        const fixed = fixWord(base);
+        if (fixed.length === 1 && fixed[0] === base) return tok;
+        const words = fixed.map(title);
+        if (plural) words[words.length - 1] += 's';
+        return m[1] + words.join(' ') + m[3];
+      }).join('');
+    }
+  } catch (e) { out = raw; }
+  // a name typed all in lowercase gets title case, with gym shorthand in capitals: "inc db bp" -> "Inc DB BP"
+  if (raw === raw.toLowerCase() && /[a-z]/.test(raw)) {
+    const WORDY = new Set(['inc', 'incl', 'dec', 'decl', 'ext', 'lat', 'lats', 'conc', 'tri', 'bi', 'pec', 'ham', 'hams', 'quad', 'calf', 'oh', 'iso', 'alt', 'neg', 'deads', 'squat']);
+    out = out.split(/(\s+)/).map(tok => {
+      const low = tok.toLowerCase();
+      if (!tok.trim() || /^\d/.test(tok)) return tok;
+      if ((ABBREV[low] !== undefined && low.length <= 4 && !WORDY.has(low)) || ['db', 'bb', 'kb', 'ez', 'rdl', 'sldl', 'jm', 'ss'].includes(low)) return tok.toUpperCase();
+      return tok.charAt(0).toUpperCase() + tok.slice(1);
+    }).join('');
+  }
+  return (TIDY_CACHE[raw] = out);
+}
+/* bring names saved before spelling fixes in line */
+function tidyData(data) {
+  let changed = false;
+  const t = n => { const x = tidyName(n); if (x !== n) changed = true; return x; };
+  Object.keys(data.aliases).forEach(k => { data.aliases[k] = t(data.aliases[k]); });
+  ['muscles', 'targets'].forEach(key => {
+    const obj = data[key] || {};
+    Object.keys(obj).forEach(n => { const x = t(n); if (x !== n) { obj[x] = obj[n]; delete obj[n]; } });
+  });
+  (data.autoMerged || []).forEach(m => { m.from = t(m.from); m.to = t(m.to); });
+  (data.keepApart || []).forEach(p => { p[0] = t(p[0]); p[1] = t(p[1]); });
+  data.workouts.forEach(w => w.exercises.forEach(ex => { ex.name = t(ex.name); }));
+  return changed;
+}
+
 /* the words of a typed name after shorthand and typo fixes */
 function readName(name) {
   const expanded = String(name).toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\bpec\s?(dec|dek)k?\b/g, 'pec deck').split(/\s+/).filter(Boolean)
@@ -831,4 +893,4 @@ function undoAutoMerge(data, i) {
   data.autoMerged.splice(i, 1);
 }
 
-if (typeof module !== 'undefined') module.exports = { suggestFor, suggestExercises, workoutToNotes, plateauInfo, rirValue, autoMerge, undoAutoMerge, __oklch: hexToOklch, __hex: oklchToHex, readName, muscleInfo, lookupExercise, exWords, MUSCLE_GROUP, musclesOf, hardSets, muscleVolume, volumeZone, weekStart, MUSCLE_ORDER, blendColor, GROUPS, FULL_BODY_COLOR, parseNotes, dayInfo, nameKey, canon, registerName, guessMuscle, compareSet, setText };
+if (typeof module !== 'undefined') module.exports = { tidyName, tidyData, suggestFor, suggestExercises, workoutToNotes, plateauInfo, rirValue, autoMerge, undoAutoMerge, __oklch: hexToOklch, __hex: oklchToHex, readName, muscleInfo, lookupExercise, exWords, MUSCLE_GROUP, musclesOf, hardSets, muscleVolume, volumeZone, weekStart, MUSCLE_ORDER, blendColor, GROUPS, FULL_BODY_COLOR, parseNotes, dayInfo, nameKey, canon, registerName, guessMuscle, compareSet, setText };

@@ -5,7 +5,7 @@
    ===================================================================== */
 
 let data = loadData();
-if (autoMerge(data)) saveData(data);
+{ const t = tidyData(data); if (autoMerge(data) || t) saveData(data); }
 
 function groupTag(g) { return '<span class="grouptag" style="--g:' + GROUPS[g].color + '">' + GROUPS[g].label + '</span>'; }
 function gymOptions(sel) { return GYMS.map(g => '<option' + (g === sel ? ' selected' : '') + '>' + g + '</option>').join(''); }
