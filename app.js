@@ -410,7 +410,7 @@ function initCalendar() {
       '<div class="stat"><b>' + lastWeek + '</b><span>in the last 7 days</span></div>' +
       '<div class="stat"><b>' + data.workouts.length + '</b><span>workouts logged in total</span></div>';
     const z = { chest: 0, back: 0, legs: 0, shoulders: 0, arms: 0, other: 0 };
-    const key = [['Chest', { chest: 1 }], ['Back', { back: 1 }], ['Legs', { legs: 1 }], ['Upper', { chest: 1, back: 1 }]];
+    const key = [['Chest', { chest: 1 }], ['Back', { back: 1 }], ['Legs', { legs: 1 }], ['Arms', { arms: 1 }], ['Shoulders', { shoulders: 1 }]];
     document.getElementById('legend').innerHTML = key.map(([n, c]) => '<span><i style="background:' + blendColor(Object.assign({}, z, c)) + '"></i>' + n + '</span>').join('') +
       '<span class="dgym">Mixed days blend like paint. Click a day for the breakdown.</span>';
     renderDetail();

@@ -11,8 +11,8 @@ const GROUPS = {
   chest:     { label: 'Chest',     color: '#e95142' },
   back:      { label: 'Back',      color: '#598fcd' },
   legs:      { label: 'Legs',      color: '#bd980b' },
-  shoulders: { label: 'Shoulders', color: '#3cae5c' },
-  arms:      { label: 'Arms',      color: '#c072e0' },
+  shoulders: { label: 'Shoulders', color: '#039e78' },
+  arms:      { label: 'Arms',      color: '#b17eff' },
   other:     { label: 'Other',     color: '#8b95a5' }
 };
 /* Order checked with a colorblind-safety validator: neighbours stay distinct. */
@@ -135,10 +135,6 @@ function splitSegments(counts) {
   const total = GROUP_ORDER.reduce((s, g) => s + counts[g], 0) || 1;
   return GROUP_ORDER.filter(g => counts[g] > 0).map(g => ({ group: g, share: counts[g] / total }));
 }
-/* Day color: chest, back and legs mixed around the color wheel (OKLCH),
-   so the mix stays bright: chest + back = purple, chest + legs = gold,
-   back + legs = teal. Shoulders and arms only color a day that has nothing else;
-   they show in the breakdown when you click the day. */
 function hexToOklch(hex) {
   const lin = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
   const r = lin(parseInt(hex.slice(1, 3), 16)), g = lin(parseInt(hex.slice(3, 5), 16)), b = lin(parseInt(hex.slice(5, 7), 16));
@@ -172,7 +168,8 @@ function oklchToHex(L, C, H) {
    three primaries (red, blue, yellow), mixed with the paint-inspired RYB color
    cube of Gossett & Chen (2004): red + blue = purple, red + yellow = orange,
    blue + yellow = green, all three = brown. Brightness is then kept in a band
-   that reads well on the dark background. Shoulder- or arm-only days are gray. */
+   that reads well on the dark background. Arms (lavender) and shoulders (emerald)
+   are then mixed in by their share of the sets, in the OKLab color space. */
 const RYB_CUBE = {
   '000': [1, 1, 1], '100': [1, 0, 0], '010': [1, 0.84, 0], '001': [0.163, 0.373, 0.6],
   '110': [1, 0.5, 0], '101': [0.5, 0, 0.5], '011': [0, 0.66, 0.2], '111': [0.2, 0.094, 0]
@@ -188,14 +185,23 @@ function rybToHex(r, y, b) {
 const FULL_BODY_COLOR = null; // kept for older callers; full-body days are simply the paint mix
 function blendColor(counts) {
   const c = counts.chest || 0, bk = counts.back || 0, lg = counts.legs || 0;
-  // shoulders / arms only: neutral gray, so it can't be mistaken for a paint mix
-  if (!(c + bk + lg)) return GROUPS.other.color;
+  const a = counts.arms || 0, sh = counts.shoulders || 0;
   const t = c + bk + lg;
-  let r = c / t, y = lg / t, b = bk / t;
-  const m = Math.max(r, y, b);
-  r /= m; y /= m; b /= m; // each pigment at full strength, in proportion
-  const k = hexToOklch(rybToHex(r, y, b));
-  return oklchToHex(Math.min(0.78, Math.max(0.62, k.L)), Math.min(Math.max(k.C, 0.05), 0.19), k.H);
+  const parts = [];
+  if (t) {
+    let r = c / t, y = lg / t, b = bk / t;
+    const m = Math.max(r, y, b);
+    r /= m; y /= m; b /= m; // each pigment at full strength, in proportion
+    parts.push([rybToHex(r, y, b), t]);
+  }
+  if (a) parts.push([GROUPS.arms.color, a]);
+  if (sh) parts.push([GROUPS.shoulders.color, sh]);
+  if (!parts.length) return GROUPS.other.color;
+  const total = parts.reduce((x, p) => x + p[1], 0);
+  let L = 0, A = 0, B = 0;
+  parts.forEach(([hex, w]) => { const k = hexToOklch(hex); L += k.L * w / total; A += k.C * Math.cos(k.H) * w / total; B += k.C * Math.sin(k.H) * w / total; });
+  const C = Math.hypot(A, B);
+  return oklchToHex(Math.min(0.78, Math.max(0.62, L)), Math.min(Math.max(C, 0.08), 0.19), Math.atan2(B, A));
 }
 
 /* ---------- reading notes-app text ---------- */
