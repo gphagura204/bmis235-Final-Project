@@ -352,3 +352,59 @@ footer { margin-top: 30px; border-top: 1px solid var(--line); color: var(--muted
   .swatch { height: 20px; }
   .gympill { font-size: 9px; padding: 0 4px; }
 }
+
+/* ---------- muscle balance body diagram ---------- */
+#balanceBlock { --z-none: #46516a; --z-under: #ffc65c; --z-good: #4ade80; --z-over: #ff6b6b; }
+.bal-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+.bal-head .lead { margin-bottom: 10px; }
+.bal-controls { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.weektitle { font-family: var(--head); font-weight: 600; min-width: 128px; text-align: center; font-size: 15px; }
+.iconbtn:disabled { opacity: .35; cursor: default; }
+.balsum { margin: 4px 0 14px; font-size: 15px; }
+.balsum .muted { color: var(--muted); font-weight: 500; }
+.t-good { color: var(--z-good); } .t-under { color: var(--z-under); } .t-over { color: var(--z-over); } .t-none { color: var(--muted); }
+.balgrid { display: grid; grid-template-columns: minmax(260px, 400px) 1fr; gap: 28px; align-items: center; }
+.bodysvg { width: 100%; height: auto; display: block; }
+.bodysvg .skin { fill: #1f2633; }
+.bodysvg .mus { stroke: var(--surface); stroke-width: 2; transition: opacity .15s, filter .15s; cursor: default; }
+.bodysvg .mus.z-none { fill: var(--z-none); }
+.bodysvg .mus.z-under { fill: var(--z-under); }
+.bodysvg .mus.z-good { fill: var(--z-good); }
+.bodysvg .mus.z-over { fill: var(--z-over); }
+.bodysvg .figlabel { fill: var(--faint); font: 700 11px var(--body); letter-spacing: .14em; text-anchor: middle; }
+#balanceBlock.hovering .mus:not(.hl) { opacity: .35; }
+#balanceBlock.hovering .mus.hl { filter: brightness(1.12); }
+.mlist { display: grid; gap: 2px; }
+.mrow { display: grid; grid-template-columns: 96px 1fr 40px 104px; gap: 12px; align-items: center; padding: 6px 8px; border-radius: 8px; outline: none; }
+.mrow:not(.mscale):hover, .mrow.hl, .mrow:focus-visible { background: var(--surface-2); }
+.mrow:focus-visible { box-shadow: 0 0 0 2px var(--accent) inset; }
+.mname { font-weight: 700; }
+.mbar { position: relative; height: 10px; border-radius: 5px; background: var(--surface-3); overflow: hidden; }
+.mbar .band { position: absolute; top: 0; bottom: 0; background: rgba(74, 222, 128, .16); box-shadow: 1px 0 0 rgba(74,222,128,.45) inset, -1px 0 0 rgba(74,222,128,.45) inset; }
+.mbar .fill { position: absolute; left: 0; top: 2px; bottom: 2px; border-radius: 0 4px 4px 0; background: var(--z-none); }
+.z-under .mbar .fill { background: var(--z-under); } .z-good .mbar .fill { background: var(--z-good); } .z-over .mbar .fill { background: var(--z-over); }
+.mval { font-family: var(--mono); text-align: right; font-size: 14px; }
+.mstat { font-size: 13px; font-weight: 700; color: var(--muted); }
+.z-under .mstat { color: var(--z-under); } .z-good .mstat { color: var(--z-good); } .z-over .mstat { color: var(--z-over); }
+.mscale { padding-top: 0; padding-bottom: 0; }
+.mbar-axis { position: relative; height: 14px; }
+.mbar-axis i { position: absolute; transform: translateX(-50%); font: 600 11px var(--mono); font-style: normal; color: var(--faint); }
+.mfoot { color: var(--muted); font-size: 13px; margin: 10px 8px 0; min-height: 2.6em; }
+.mfoot b { color: var(--text); }
+.zonekey { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 18px 0 4px; font-size: 13px; color: var(--muted); }
+.zk { display: inline-flex; align-items: center; gap: 7px; }
+.zk i { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
+.zk.z-none i { background: var(--z-none); } .zk.z-under i { background: var(--z-under); } .zk.z-good i { background: var(--z-good); } .zk.z-over i { background: var(--z-over); }
+details.howto { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+details.howto summary { cursor: pointer; font-weight: 700; color: var(--text); }
+details.howto ul { margin: 12px 0 8px; padding-left: 20px; color: var(--muted); max-width: 80ch; }
+details.howto li { margin: 0 0 8px; }
+details.howto li b { color: var(--text); }
+.sources { font-size: 13px; color: var(--faint); margin: 6px 0 0; }
+.sources a { color: var(--muted); }
+@media (max-width: 760px) {
+  .balgrid { grid-template-columns: 1fr; gap: 12px; }
+  .bodywrap { max-width: 340px; margin: 0 auto; width: 100%; }
+  .mrow { grid-template-columns: 84px 1fr 34px 88px; gap: 8px; padding: 6px 4px; }
+  .mstat { font-size: 12px; }
+}

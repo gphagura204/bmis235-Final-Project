@@ -404,7 +404,7 @@ function initCalendar() {
       '<div class="stat"><b>' + lastWeek + '</b><span>in the last 7 days</span></div>' +
       '<div class="stat"><b>' + data.workouts.length + '</b><span>workouts logged in total</span></div>';
     const z = { chest: 0, back: 0, legs: 0, shoulders: 0, arms: 0, other: 0 };
-    const key = [['Chest', { chest: 1 }], ['Back', { back: 1 }], ['Legs', { legs: 1 }], ['Chest + Back', { chest: 1, back: 1 }], ['Chest + Legs', { chest: 1, legs: 1 }], ['Back + Legs', { back: 1, legs: 1 }]];
+    const key = [['Chest', { chest: 1 }], ['Back', { back: 1 }], ['Legs', { legs: 1 }], ['Chest + Back', { chest: 1, back: 1 }], ['Chest + Legs', { chest: 1, legs: 1 }], ['Back + Legs', { back: 1, legs: 1 }], ['Full body', { chest: 1, back: 1, legs: 1 }]];
     document.getElementById('legend').innerHTML = key.map(([n, c]) => '<span><i style="background:' + blendColor(Object.assign({}, z, c)) + '"></i>' + n + '</span>').join('') +
       '<span class="dgym">Each day is one color mixed from what you trained, weighted by sets. Click a day for the full breakdown.</span>';
     renderDetail();
@@ -491,7 +491,140 @@ function sparkline(values) {
   return svg;
 }
 
+/* =======================================================
+   PROGRESS: muscle balance body diagram
+   ======================================================= */
+const ZONE_LABEL = { none: 'Not trained', under: '▼ Under', good: '✓ In range', over: '▲ Over' };
+/* stylised front & back figure; each shape is [muscle or null, svg markup].
+   Left-side shapes are mirrored to the right automatically. */
+const BODY_FRONT = [
+  [null, '<ellipse cx="100" cy="28" rx="15" ry="18"/>'],
+  [null, '<path d="M92 44h16l2 16H90z"/>'],
+  [null, '<rect x="82" y="106" width="36" height="58" rx="10"/>'],
+  [null, '<rect x="76" y="164" width="48" height="24" rx="9"/>'],
+  ['shoulders', '<ellipse cx="65" cy="74" rx="14" ry="13" MIRROR/>'],
+  ['chest', '<path d="M99 64v38c-9 5-22 4-29-4-5-8-3-24 5-32 7-5 16-5 24-2z" MIRROR/>'],
+  ['biceps', '<ellipse cx="57" cy="111" rx="9.5" ry="21" transform="rotate(12 57 111)" MIRROR/>'],
+  ['forearms', '<ellipse cx="48" cy="158" rx="8.5" ry="23" transform="rotate(10 48 158)" MIRROR/>'],
+  [null, '<ellipse cx="43" cy="189" rx="6.5" ry="8.5" MIRROR/>'],
+  ['quads', '<ellipse cx="86" cy="230" rx="14.5" ry="40" transform="rotate(-4 86 230)" MIRROR/>'],
+  [null, '<ellipse cx="88" cy="277" rx="8.5" ry="7" MIRROR/>'],
+  [null, '<ellipse cx="89" cy="314" rx="8.5" ry="29" MIRROR/>'],
+  [null, '<ellipse cx="88" cy="350" rx="10" ry="6" MIRROR/>']
+];
+const BODY_BACK = [
+  [null, '<ellipse cx="100" cy="28" rx="15" ry="18"/>'],
+  [null, '<path d="M92 44h16l2 12H90z"/>'],
+  ['back', '<path d="M100 52l17 10-5 18-12 12-12-12-5-18z"/>'],
+  ['back', '<path d="M97 86v62c-7 3-15 0-19-8-6-15-8-36-6-52 3-7 9-11 16-12z" MIRROR/>'],
+  [null, '<rect x="86" y="146" width="28" height="18" rx="7"/>'],
+  ['shoulders', '<ellipse cx="65" cy="74" rx="14" ry="13" MIRROR/>'],
+  ['triceps', '<ellipse cx="57" cy="111" rx="9.5" ry="21" transform="rotate(12 57 111)" MIRROR/>'],
+  ['forearms', '<ellipse cx="48" cy="158" rx="8.5" ry="23" transform="rotate(10 48 158)" MIRROR/>'],
+  [null, '<ellipse cx="43" cy="189" rx="6.5" ry="8.5" MIRROR/>'],
+  ['glutes', '<ellipse cx="88" cy="182" rx="13.5" ry="15" MIRROR/>'],
+  ['hamstrings', '<ellipse cx="86" cy="236" rx="13.5" ry="34" transform="rotate(-3 86 236)" MIRROR/>'],
+  [null, '<ellipse cx="88" cy="277" rx="8.5" ry="6" MIRROR/>'],
+  ['calves', '<ellipse cx="89" cy="308" rx="11" ry="25" MIRROR/>'],
+  [null, '<ellipse cx="89" cy="341" rx="7" ry="9" MIRROR/>'],
+  [null, '<ellipse cx="88" cy="352" rx="10" ry="6" MIRROR/>']
+];
+function bodySVG(shapes, dx, zones, title) {
+  let out = '<g transform="translate(' + dx + ' 0)">';
+  shapes.forEach(([m, markup]) => {
+    const mirror = markup.includes('MIRROR');
+    const base = markup.replace(' MIRROR', '');
+    const cls = m ? 'mus z-' + zones[m] : 'skin';
+    const attrs = m ? ' class="' + cls + '" data-m="' + m + '"' : ' class="skin"';
+    const one = '<g' + attrs + '>' + base + (m ? '<title>' + MUSCLES[m].name + '</title>' : '') + '</g>';
+    out += one;
+    if (mirror) out += '<g' + attrs + ' transform="matrix(-1 0 0 1 200 0)">' + base + (m ? '<title>' + MUSCLES[m].name + '</title>' : '') + '</g>';
+  });
+  return out + '<text x="100" y="376" class="figlabel">' + title + '</text></g>';
+}
+
+function initBalance() {
+  const block = document.getElementById('balanceBlock');
+  if (!block) return;
+  if (!data.workouts.length) { block.hidden = true; return; }
+  const today = todayISO();
+  const latest = data.workouts.map(w => w.date).sort().pop();
+  const thisWeek = weekStart(today);
+  const state = { week: weekStart(latest > today ? today : latest), span: 1, hover: null };
+
+  const fmtShort = iso => { const d = new Date(iso + 'T12:00:00'); return MONTH_NAMES[d.getMonth()].slice(0, 3) + ' ' + d.getDate(); };
+
+  function render() {
+    const to = addDays(state.week, 6);
+    const from = addDays(state.week, -7 * (state.span - 1));
+    const { vol, src } = muscleVolume(data, from, to);
+    const v = {}, zones = {};
+    MUSCLE_ORDER.forEach(m => { v[m] = Math.round(vol[m] / state.span * 2) / 2; zones[m] = volumeZone(v[m]); });
+
+    document.getElementById('weekTitle').textContent = state.span === 1
+      ? fmtShort(state.week) + ' – ' + fmtShort(to)
+      : fmtShort(from) + ' – ' + fmtShort(to);
+    document.getElementById('nextWeek').disabled = state.week >= thisWeek;
+
+    const n = z => MUSCLE_ORDER.filter(m => zones[m] === z).length;
+    const parts = [];
+    if (n('good')) parts.push('<b class="t-good">' + n('good') + ' in range</b>');
+    if (n('under')) parts.push('<b class="t-under">' + n('under') + ' under</b>');
+    if (n('over')) parts.push('<b class="t-over">' + n('over') + ' over</b>');
+    if (n('none')) parts.push('<b class="t-none">' + n('none') + ' not trained</b>');
+    const inProgress = state.span === 1 && state.week === thisWeek ? ' <span class="muted">This week isn\'t over yet.</span>' : '';
+    document.getElementById('balSummary').innerHTML = (n('none') === MUSCLE_ORDER.length
+      ? 'No hard sets logged ' + (state.span === 1 ? 'this week.' : 'in these 4 weeks.')
+      : parts.join(' · ') + (state.span > 1 ? ' <span class="muted">(average per week)</span>' : '')) + inProgress;
+
+    const summary = MUSCLE_ORDER.map(m => MUSCLES[m].name + ' ' + fmtNum(v[m]) + ' sets, ' + ZONE_LABEL[zones[m]].replace(/^[^A-Za-z]+/, '').toLowerCase()).join('; ');
+    document.getElementById('bodyFig').innerHTML =
+      '<svg viewBox="0 0 400 384" class="bodysvg" role="img" aria-label="Body diagram. ' + esc(summary) + '">' +
+      bodySVG(BODY_FRONT, 0, zones, 'FRONT') + bodySVG(BODY_BACK, 200, zones, 'BACK') + '</svg>';
+
+    const MAX = 30;
+    document.getElementById('muscleList').innerHTML =
+      '<div class="mrow mscale" aria-hidden="true"><span></span><span class="mbar-axis"><i style="left:' + (VOLUME_LOW / MAX * 100) + '%">12</i><i style="left:' + (VOLUME_HIGH / MAX * 100) + '%">20</i></span><span></span><span></span></div>' +
+      MUSCLE_ORDER.map(m => {
+        return '<div class="mrow z-' + zones[m] + '" data-m="' + m + '" tabindex="0">' +
+          '<span class="mname">' + MUSCLES[m].name + '</span>' +
+          '<span class="mbar"><i class="band" style="left:' + (VOLUME_LOW / MAX * 100) + '%;width:' + ((VOLUME_HIGH - VOLUME_LOW) / MAX * 100) + '%"></i>' +
+          '<i class="fill" style="width:' + (Math.min(v[m], MAX) / MAX * 100) + '%"></i></span>' +
+          '<span class="mval">' + fmtNum(v[m]) + '</span>' +
+          '<span class="mstat">' + ZONE_LABEL[zones[m]] + '</span></div>';
+      }).join('') +
+      '<p class="mfoot" id="mfoot"></p>';
+    state.src = src; state.v = v;
+    applyHover();
+  }
+  function applyHover() {
+    block.querySelectorAll('[data-m]').forEach(el => el.classList.toggle('hl', el.dataset.m === state.hover));
+    block.classList.toggle('hovering', !!state.hover);
+    const foot = document.getElementById('mfoot');
+    const m = state.hover;
+    if (!m) { foot.innerHTML = 'Sets per week. Hover or tap a muscle to see which exercises counted.'; return; }
+    const list = Object.entries(state.src[m]).sort((a, b) => b[1] - a[1]);
+    foot.innerHTML = '<b>' + MUSCLES[m].name + ' · ' + fmtNum(state.v[m]) + ' sets</b>' + (list.length
+      ? ': ' + list.map(([e, k]) => esc(e) + ' ' + fmtNum(Math.round(k / state.span * 2) / 2)).join(' · ')
+      : ': no hard sets logged');
+  }
+  block.addEventListener('pointerover', e => { const t = e.target.closest('[data-m]'); state.hover = t ? t.dataset.m : null; applyHover(); });
+  block.addEventListener('pointerleave', () => { state.hover = null; applyHover(); });
+  block.addEventListener('focusin', e => { const t = e.target.closest('[data-m]'); state.hover = t ? t.dataset.m : null; applyHover(); });
+  block.addEventListener('focusout', () => { state.hover = null; applyHover(); });
+
+  document.getElementById('prevWeek').onclick = () => { state.week = addDays(state.week, -7); render(); };
+  document.getElementById('nextWeek').onclick = () => { if (state.week < thisWeek) { state.week = addDays(state.week, 7); render(); } };
+  document.querySelectorAll('#spanSeg button').forEach(b => b.onclick = () => {
+    state.span = +b.dataset.span;
+    document.querySelectorAll('#spanSeg button').forEach(x => x.setAttribute('aria-pressed', x === b));
+    render();
+  });
+  render();
+}
+
 function initProgress() {
+  initBalance();
   const tilesEl = document.getElementById('tiles');
   const filtersEl = document.getElementById('filters');
   const headEl = document.getElementById('chartHead');

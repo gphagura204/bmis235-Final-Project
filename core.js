@@ -156,16 +156,37 @@ function oklchToHex(L, C, H) {
     return Math.round(v * 255).toString(16).padStart(2, '0');
   }).join('');
 }
+const FULL_BODY_COLOR = '#d9e0ec';
 function blendColor(counts) {
-  let groups = ['chest', 'back', 'legs'].filter(g => counts[g] > 0);
-  if (!groups.length) groups = ['shoulders', 'arms', 'other'].filter(g => counts[g] > 0);
-  if (!groups.length) return GROUPS.other.color;
-  let x = 0, y = 0, L = 0, C = 0, w = 0;
-  groups.forEach(g => {
-    const k = hexToOklch(GROUPS[g].color), n = counts[g];
-    x += Math.cos(k.H) * n; y += Math.sin(k.H) * n; L += k.L * n; C += k.C * n; w += n;
-  });
-  return oklchToHex(L / w, C / w, Math.atan2(y, x));
+  const big = ['chest', 'back', 'legs'].filter(g => counts[g] > 0);
+  if (!big.length) {
+    // shoulders / arms only: use whichever had more sets (mixing them looks like chest)
+    const small = ['shoulders', 'arms', 'other'].filter(g => counts[g] > 0).sort((p, q) => counts[q] - counts[p]);
+    return small.length ? GROUPS[small[0]].color : GROUPS.other.color;
+  }
+  const total = big.reduce((t, g) => t + counts[g], 0);
+  // all three trained, none small: a real full-body day gets its own color
+  if (big.length === 3 && Math.min(...big.map(g => counts[g])) / total >= 0.25) return FULL_BODY_COLOR;
+  // otherwise mix the two biggest along the color wheel (red->blue via purple,
+  // red->green via orange/gold, blue->green via teal); a small third group is ignored
+  big.sort((p, q) => counts[q] - counts[p]);
+  const A = hexToOklch(GROUPS[big[0]].color);
+  if (big.length === 1) return GROUPS[big[0]].color;
+  const B = hexToOklch(GROUPS[big[1]].color);
+  const t = counts[big[1]] / (counts[big[0]] + counts[big[1]]);
+  let dH = B.H - A.H;
+  if (dH > Math.PI) dH -= 2 * Math.PI;
+  if (dH < -Math.PI) dH += 2 * Math.PI;
+  let H = A.H + dH * t;
+  // skip the yellow-green (chartreuse) band, which looks sickly: snap to gold or green
+  const d0 = ((H * 180 / Math.PI) + 360) % 360;
+  if (d0 > 95 && d0 < 145) H = (d0 < 120 ? 90 : 150) * Math.PI / 180;
+  let L = A.L + (B.L - A.L) * t;
+  const C = A.C + (B.C - A.C) * t;
+  // yellow / yellow-green look olive when dark: lift them so they read gold
+  const deg = ((H * 180 / Math.PI) + 360) % 360;
+  if (deg > 45 && deg < 150) L = L + (0.80 - L) * Math.sin((deg - 45) / 105 * Math.PI);
+  return oklchToHex(L, Math.max(C, 0.13), H);
 }
 
 /* ---------- reading notes-app text ---------- */
@@ -272,6 +293,118 @@ function compareSet(weight, reps, last) {
 
 /* ---------- progress numbers ---------- */
 /* Estimated 1-rep max (Epley formula): weight × (1 + reps / 30). */
+/* ---------- weekly volume per muscle (body diagram) ----------
+   Research basis (see progress.html "How this works"):
+   - count HARD sets per muscle per week (Schoenfeld 2017; Baz-Valle 2022)
+   - a muscle that only assists counts as half a set (Pelland et al. 2024 preprint)
+   - zones: under 12 / 12-20 / over 20 weekly sets (Baz-Valle et al. 2022) */
+const MUSCLES = {
+  chest:      { name: 'Chest' },
+  shoulders:  { name: 'Shoulders' },
+  back:       { name: 'Back' },
+  biceps:     { name: 'Biceps' },
+  triceps:    { name: 'Triceps' },
+  forearms:   { name: 'Forearms' },
+  quads:      { name: 'Quads' },
+  hamstrings: { name: 'Hamstrings' },
+  glutes:     { name: 'Glutes' },
+  calves:     { name: 'Calves' }
+};
+const MUSCLE_ORDER = ['chest', 'shoulders', 'back', 'biceps', 'triceps', 'forearms', 'quads', 'hamstrings', 'glutes', 'calves'];
+const VOLUME_LOW = 12, VOLUME_HIGH = 20;
+
+/* which muscles an exercise trains: 1 = main mover, 0.5 = helps */
+const MUSCLE_RULES = [
+  [/calf|calves/, { calves: 1 }],
+  [/leg curl|hamstring|nordic/, { hamstrings: 1 }],
+  [/rdl|romanian|stiff.?leg|good ?morning/, { hamstrings: 1, glutes: 0.5 }],
+  [/leg ext/, { quads: 1 }],
+  [/hip thrust|glute|abduct|kickback.*glute/, { glutes: 1, hamstrings: 0.5 }],
+  [/squat|hack|leg press|lunge|step.?up|pendulum/, { quads: 1, glutes: 0.5 }],
+  [/deadlift/, { glutes: 1, hamstrings: 0.5, back: 0.5 }],
+  [/wrist|forearm|farmer/, { forearms: 1 }],
+  [/reverse curl|hammer/, { biceps: 1, forearms: 0.5 }],
+  [/tricep|pushdown|push-down|skull|overhead ext|kickback|jm press/, { triceps: 1 }],
+  [/curl|preacher/, { biceps: 1 }],
+  [/lat(eral)? raise|lateral|front raise|upright row/, { shoulders: 1 }],
+  [/reverse fl|rear delt|face pull/, { shoulders: 1, back: 0.5 }],
+  [/overhead|shoulder press|ohp|military|arnold/, { shoulders: 1, triceps: 0.5 }],
+  [/pulldown|pull-down|pull ?up|chin ?up/, { back: 1, biceps: 0.5 }],
+  [/row/, { back: 1, biceps: 0.5 }],
+  [/pullover|lats?\b|back ext/, { back: 1 }],
+  [/fly|flies|pec dec|pec deck|crossover/, { chest: 1 }],
+  [/dip/, { chest: 1, triceps: 0.5, shoulders: 0.5 }],
+  [/bench|chest|pec|incline|decline|press|push ?up/, { chest: 1, triceps: 0.5, shoulders: 0.5 }]
+];
+const GROUP_FALLBACK = {
+  chest: { chest: 1 }, back: { back: 1 }, shoulders: { shoulders: 1 },
+  arms: { biceps: 0.5, triceps: 0.5 }, legs: { quads: 0.5, hamstrings: 0.5 }, other: {}
+};
+function musclesOf(data, name) {
+  const c = canon(data, name);
+  const group = muscleOf(data, c);
+  // if you moved an exercise to a different group on the Exercises page, trust that
+  if (data.muscles[c] && data.muscles[c] !== guessMuscle(c)) return GROUP_FALLBACK[group] || {};
+  const n = c.toLowerCase();
+  for (const [re, m] of MUSCLE_RULES) if (re.test(n)) return m;
+  return GROUP_FALLBACK[group] || {};
+}
+
+/* a "hard" set: logged RIR of 4 or less, or (no RIR written) at least 80% of
+   that exercise's top weight that day - lighter un-rated sets read as warm-ups */
+function rirValue(rir) {
+  const nums = String(rir || '').match(/-?\d+(?:\.\d+)?/g);
+  if (!nums) return null;
+  const v = nums.map(Number);
+  return v.reduce((a, b) => a + b, 0) / v.length;
+}
+function hardSets(ex) {
+  const sets = realSets(ex);
+  const top = Math.max(0, ...sets.map(s => s.weight || 0));
+  return sets.filter(s => {
+    const r = rirValue(s.rir);
+    if (r != null) return r <= 4;
+    if (s.weight == null || !top) return true;
+    return s.weight >= 0.8 * top;
+  });
+}
+
+/* Monday of the week a date falls in, as YYYY-MM-DD */
+function weekStart(iso) {
+  const d = new Date(iso + 'T12:00:00');
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+}
+function addDays(iso, n) {
+  const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/* hard sets per muscle for workouts from `from` to `to` (inclusive), plus
+   which exercises they came from */
+function muscleVolume(data, from, to) {
+  const vol = {}, src = {};
+  MUSCLE_ORDER.forEach(m => { vol[m] = 0; src[m] = {}; });
+  data.workouts.filter(w => w.date >= from && w.date <= to).forEach(w => {
+    w.exercises.forEach(ex => {
+      const n = hardSets(ex).length;
+      if (!n) return;
+      const name = canon(data, ex.name);
+      Object.entries(musclesOf(data, name)).forEach(([m, k]) => {
+        vol[m] += n * k;
+        src[m][name] = (src[m][name] || 0) + n * k;
+      });
+    });
+  });
+  return { vol, src };
+}
+function volumeZone(sets) {
+  if (sets <= 0) return 'none';
+  if (sets < VOLUME_LOW) return 'under';
+  if (sets <= VOLUME_HIGH) return 'good';
+  return 'over';
+}
+
 function e1rm(s) { return s.weight * (1 + s.reps / 30); }
 function fullSets(ex) { return ex.sets.filter(s => s.weight != null && s.reps != null && s.reps > 0); }
 /* Every session of one exercise at one gym, oldest first. */
@@ -296,4 +429,4 @@ function sessionsFor(data, name, gym) {
 }
 
 /* Node test hook */
-if (typeof module !== 'undefined') module.exports = { blendColor, GROUPS, parseNotes, dayInfo, nameKey, canon, registerName, guessMuscle, compareSet, setText };
+if (typeof module !== 'undefined') module.exports = { musclesOf, hardSets, muscleVolume, volumeZone, weekStart, MUSCLE_ORDER, blendColor, GROUPS, FULL_BODY_COLOR, parseNotes, dayInfo, nameKey, canon, registerName, guessMuscle, compareSet, setText };
