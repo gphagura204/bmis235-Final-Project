@@ -41,7 +41,7 @@ function fmtDate(iso, withYear) {
 /* ---------- storage ---------- */
 /* shape any saved or restored object into the current format */
 function normalizeData(d) {
-  const data = { workouts: d.workouts || [], aliases: d.aliases || {}, muscles: d.muscles || {}, targets: d.targets || {}, autoMerged: d.autoMerged || [], keepApart: d.keepApart || [], keyV: d.keyV || 1, plan: normalizePlan(d.plan) };
+  const data = { workouts: d.workouts || [], aliases: d.aliases || {}, muscles: d.muscles || {}, targets: d.targets || {}, autoMerged: d.autoMerged || [], keepApart: d.keepApart || [], keyV: d.keyV || 1, plan: normalizePlan(d.plan), demo: !!d.demo };
   if (data.keyV < KEY_VERSION) rekeyNames(data);
   return data;
 }
@@ -50,7 +50,76 @@ function loadData() {
     const d = JSON.parse(localStorage.getItem(STORE_KEY));
     if (d && Array.isArray(d.workouts)) return normalizeData(d);
   } catch (e) { /* fall through to empty */ }
+  // first visit ever: show made-up sample workouts so the site isn't empty
+  if (!localStorage.getItem(DEMO_DONE_KEY) && typeof buildDemo === 'function') {
+    const demo = normalizeData(buildDemo());
+    localStorage.setItem(STORE_KEY, JSON.stringify(demo));
+    return demo;
+  }
   return normalizeData({});
+}
+/* The sample workouts go away for good once someone logs, imports or restores their own. */
+const DEMO_DONE_KEY = 'liftlog.demoDone';
+function leaveDemo(data) {
+  localStorage.setItem(DEMO_DONE_KEY, '1');
+  if (!data.demo) return false;
+  const own = data.workouts.filter(w => !w.demo);
+  Object.assign(data, normalizeData({ keyV: KEY_VERSION }), { workouts: own });
+  return true;
+}
+
+/* ---------- sample workouts ----------
+   Invented data (not anyone's real log), dated relative to today so it always looks current:
+   about 16 weeks of chest / back / legs, upper days some weeks, a couple of College days,
+   legs done on chest day when leg day was missed, and one lift that has stalled. */
+function buildDemo() {
+  let seed = 7;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  const today = todayISO();
+  const start = addDays(weekStart(today), -7 * 15);
+  // name, starting weight, gain per week, dumbbell (per hand), stalled
+  const L = {
+    bench: ['Bench Press', 135, 2.2], idb: ['Incline Dumbbell Press', 45, 0.6, true], pec: ['Pec Deck', 120, 0, false, true],
+    push: ['Tricep Pushdown', 45, 0.8], lat: ['Cable Lateral Raise', 10, 0.2],
+    pull: ['Wide Grip Lat Pulldown', 120, 2], row: ['Seated Cable Row', 120, 2], rfly: ['Single Arm Reverse Fly', 70, 1.2],
+    curl: ['Incline Dumbbell Curl', 20, 0.4, true], ham: ['Hammer Curl', 25, 0.4, true],
+    hack: ['Hack Squat', 140, 4], ext: ['Leg Extension', 150, 3], lcurl: ['Seated Leg Curl', 120, 2.5], calf: ['Seated Calf Raise', 135, 3],
+    ohp: ['Machine Shoulder Press', 70, 1.5], pre: ['Preacher Curl', 60, 1.2], ohx: ['Overhead Cable Tricep Extension', 30, 0.8]
+  };
+  const DAYS = {
+    Chest: ['bench', 'idb', 'pec', 'push', 'lat'], Back: ['pull', 'row', 'rfly', 'curl', 'ham'],
+    Legs: ['hack', 'ext', 'lcurl', 'calf'], Upper: ['idb', 'pull', 'ohp', 'pre', 'ohx'], ChestLegs: ['bench', 'idb', 'pec', 'ext', 'lcurl', 'calf']
+  };
+  const round = (w, small) => small ? Math.round(w / 2.5) * 2.5 : Math.round(w / 5) * 5;
+  const exercise = (key, wk, college) => {
+    const [name, base, gain, db, stall] = L[key];
+    let top = base + gain * wk + (rnd() - 0.5) * gain * 2;
+    if (stall) top = base + 10;
+    if (college) top *= 1.3;
+    const small = top < 40;
+    const t = round(top, small), w1 = round(top * 0.85, small);
+    const r = stall ? 8 : 7 + Math.floor(rnd() * 3);
+    const set = (weight, reps, rir) => ({ weight, perDB: !!db, reps, repsText: String(reps), rir, note: '', comment: '' });
+    return { name, sets: [set(w1, 12, rnd() < 0.5 ? '2-3' : '2'), set(t, r, rnd() < 0.5 ? '1' : '0-1'), set(t, Math.max(4, r - 2 + Math.floor(rnd() * 2)), '0')] };
+  };
+  const workouts = [];
+  for (let wk = 0; wk < 16; wk++) {
+    const mon = addDays(start, 7 * wk);
+    // most weeks: chest, back, legs (+ upper every other week). Some weeks legs get done on
+    // chest day instead, and one week legs is skipped altogether.
+    const legsOnChest = wk === 3 || wk === 9 || wk === 14, skipLegs = wk === 11;
+    const plan = [[0, legsOnChest ? 'ChestLegs' : 'Chest'], [2, 'Back']];
+    if (!legsOnChest && !skipLegs) plan.push([4, 'Legs']);
+    if (wk % 2 === 1 || wk === 14) plan.push([5, 'Upper']);
+    plan.forEach(([off, day]) => {
+      const date = addDays(mon, off);
+      if (date > today) return;
+      const college = (wk === 5 || wk === 12) && (day === 'Chest' || day === 'Back');
+      workouts.push({ id: 'demo-' + date, demo: true, date, gym: college ? 'College' : 'Regular', type: null, note: '', cardio: '',
+        exercises: DAYS[day].map(k => exercise(k, wk, college)) });
+    });
+  }
+  return { workouts, demo: true, keyV: KEY_VERSION };
 }
 function saveData(data) { if (typeof autoMerge === 'function') autoMerge(data); localStorage.setItem(STORE_KEY, JSON.stringify(data)); }
 function loadDraft() { try { return JSON.parse(localStorage.getItem(DRAFT_KEY)); } catch (e) { return null; } }

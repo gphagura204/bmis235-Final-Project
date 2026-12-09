@@ -391,6 +391,9 @@ function initLog() {
         if (!last) return;
         ex.sets.forEach((s, j) => { const c = compareSet(s.weight, s.reps, realSets(last.ex)[j]); if (c && c.cls === 'up') beat++; });
       });
+      // logging your own workout clears the sample workouts (editing a sample keeps them)
+      const editingSample = data.workouts.some(x => x.id === w.id && x.demo);
+      if (editingSample) w.demo = true; else if (leaveDemo(data)) document.querySelector('.demobar')?.remove();
       const idx = data.workouts.findIndex(x => x.id === w.id);
       if (idx >= 0) { w.note = data.workouts[idx].note || ''; data.workouts[idx] = w; } else data.workouts.push(w);
       saveData(data);
@@ -1121,7 +1124,7 @@ function initImport() {
       reviewBlock.hidden = true; return;
     }
     r.workouts.forEach(w => {
-      w.dup = data.workouts.some(x => x.date === w.date);
+      w.dup = data.workouts.some(x => x.date === w.date && !x.demo);
       w.include = !w.dup;
     });
     r.workouts.sort((a, b) => a.date.localeCompare(b.date));
@@ -1196,6 +1199,7 @@ function initImport() {
 
   document.getElementById('saveImportBtn').onclick = () => {
     const keep = parsed.workouts.filter(w => w.include);
+    if (leaveDemo(data)) document.querySelector('.demobar')?.remove();
     keep.forEach(w => {
       const clean = {
         id: uid(), date: w.date, gym: w.gym, type: null, note: w.note, cardio: w.cardio || '',
@@ -1295,7 +1299,8 @@ function initImport() {
       const d = JSON.parse(txt);
       if (!d || !Array.isArray(d.workouts)) throw new Error('bad');
       if (!confirm('Replace everything here with the ' + d.workouts.length + ' workouts in this backup?')) return;
-      data = normalizeData(d);
+      localStorage.setItem(DEMO_DONE_KEY, '1');
+      data = normalizeData(Object.assign({}, d, { demo: false, workouts: d.workouts.filter(w => !w.demo) }));
       tidyData(data); saveData(data); renderExercises();
       bmsg.innerHTML = msgHTML('Restored ' + d.workouts.length + ' workouts.');
     }).catch(() => { bmsg.innerHTML = msgHTML('That file isn\'t a Lift Log backup.', true); });
@@ -1303,6 +1308,7 @@ function initImport() {
   };
   document.getElementById('wipeBtn').onclick = () => {
     if (!confirm('Delete ALL workouts saved in this browser? Download a backup first if you might want them.')) return;
+    localStorage.setItem(DEMO_DONE_KEY, '1');
     data = normalizeData({ keyV: KEY_VERSION });
     saveData(data); saveDraft(null); renderExercises();
     bmsg.innerHTML = msgHTML('All data deleted.');
@@ -1310,6 +1316,18 @@ function initImport() {
 }
 
 /* ---------- start the right page ---------- */
+/* while the sample workouts are showing, a small note on every page says so */
+(function demoBanner() {
+  if (!data.demo) return;
+  const main = document.querySelector('main');
+  if (!main) return;
+  const bar = document.createElement('div');
+  bar.className = 'demobar';
+  bar.innerHTML = '<span><b>You\'re looking at sample workouts</b> so you can see how Lift Log works. They\'re made up, and they disappear as soon as you log or import your own.</span>' +
+    '<button type="button" class="btn ghost small" id="demoClear">Clear samples</button>';
+  main.prepend(bar);
+  bar.querySelector('#demoClear').onclick = () => { leaveDemo(data); saveData(data); saveDraft(null); location.reload(); };
+})();
 ({ log: initLog, calendar: initCalendar, progress: initProgress, import: initImport })[document.body.dataset.page]?.();
 
 /* ---------- subtle tooltips ----------
@@ -1361,6 +1379,7 @@ const TIPS = [
   ['#exportBtn', 'Download a file with all your workouts'],
   ['label[for="restoreInput"]', 'Load a backup file, on this or another device'],
   ['#wipeBtn', 'Erase everything saved in this browser'],
+  ['#demoClear', 'Remove the sample workouts and start with an empty log'],
   // weekly goal
   ['.gchip.on:not(.bonus)', 'Done this week'],
   ['.gchip:not(.on):not(.bonus)', 'Part of your weekly goal. Not done yet this week'],

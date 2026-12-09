@@ -579,3 +579,6 @@ table.sets td.setbtns { white-space: nowrap; }
   .monthpick { position: absolute; left: 44px; right: 44px; top: 0; bottom: 0; width: auto; margin: 0; opacity: 0; cursor: pointer; }
   .cal-nav h2 { text-decoration: underline dotted var(--muted); text-underline-offset: 5px; }
 }
+.demobar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 16px; padding: 10px 14px; border-radius: 12px; border: 1px dashed var(--line-2, var(--line)); background: var(--surface-2); font-size: 13.5px; color: var(--muted); }
+.demobar span { flex: 1 1 260px; }
+.demobar b { color: var(--text); }

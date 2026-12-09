@@ -19,6 +19,7 @@ A workout log built to replace logging lifts in the notes app. No account, nothi
   Names are read forgivingly: gym shorthand (inc db bp, BSS, RDL), typos (tricpe pushdwn) and run-together words (wristcurls) are matched, and partial names get a best guess instead of a question.
 - `app.js`: the logic for each page.
 - Privacy: workouts are saved only in the browser of whoever uses the site (localStorage). Nothing is uploaded, and nobody can see anyone else's data. Workouts at the College gym are only compared with other College workouts, since the machines differ.
+- Sample workouts: the first time someone opens the site, it shows about 16 weeks of made-up sample workouts (dated relative to today) so every page has something to show, with a note saying so. They are cleared for good as soon as that person logs, imports or restores their own workouts, or clicks "Clear samples". Anyone who already has workouts saved never sees them.
 
 ## What I decided vs what AI built
 I chose the problem, the features (import from notes, day templates, last-time numbers, calendar colors, gym split) and supplied my real workout notes. Claude Code built the site and tested it with those notes.
