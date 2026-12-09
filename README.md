@@ -15,6 +15,7 @@ A workout log built to replace logging lifts in the notes app. No account, nothi
 ## How it works
 - `core.js`: storage, the notes reader, exercise names, muscle groups and day labels.
 - `exercises.js`: a built-in list of about 430 exercise names and the muscles each trains (main = 1 set, helper = ½).
+  Names are read forgivingly: gym shorthand (inc db bp, BSS, RDL), typos (tricpe pushdwn) and run-together words (wristcurls) are matched, and partial names get a best guess instead of a question.
 - `app.js`: the logic for each page.
 - Privacy: workouts are saved only in the browser of whoever uses the site (localStorage). Nothing is uploaded, and nobody can see anyone else's data. Workouts at the College gym are only compared with other College workouts, since the machines differ.
 
