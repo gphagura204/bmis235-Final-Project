@@ -537,10 +537,9 @@ function musclesOf(data, name) { return muscleInfo(data, name).muscles; }
 /* a "hard" set: logged RIR of 4 or less, or (no RIR written) at least 80% of
    that exercise's top weight that day - lighter un-rated sets read as warm-ups */
 function rirValue(rir) {
-  const nums = String(rir || '').match(/-?\d+(?:\.\d+)?/g);
-  if (!nums) return null;
-  const v = nums.map(Number);
-  return v.reduce((a, b) => a + b, 0) / v.length;
+  const m = String(rir || '').match(/(-?\d+(?:\.\d+)?)(?:\s*(?:-|–|to)\s*(-?\d+(?:\.\d+)?))?/);
+  if (!m) return null;
+  return m[2] == null ? Number(m[1]) : (Number(m[1]) + Number(m[2])) / 2;
 }
 function hardSets(ex) {
   const sets = realSets(ex);
@@ -613,6 +612,158 @@ function sessionsFor(data, name, gym) {
 }
 
 /* Node test hook */
+/* ---------- what to aim for today ----------
+   Targets come from last time at this gym, set by set:
+   - 3+ reps left in the tank (RIR 3+): add one weight step, same reps.
+   - 0-2.5 reps left: same weight, one more rep (at 15+ reps, add weight and drop 2 reps).
+   - past failure (negative RIR, e.g. partials or a spot): match it.
+   - no RIR written: a warm-up or unrated set, so it stays the same.
+   Fatigue from exercise order: if this lift comes 6+ sets later in the workout than
+   last time, the target is to match last time (12+ sets later: one rep fewer is fine).
+   After a 6+ week break: about 10% lighter. After 3 sessions with no progress
+   (a plateau), one extra set is added. */
+const BREAK_DAYS = 42;
+const daysBetween = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000);
+const STALL_SESSIONS = 3;
+function weightStep(w, perDB) {
+  if (perDB) return w < 25 ? 2.5 : 5;
+  if (w < 30) return 2.5;
+  return w >= 200 ? 10 : 5;
+}
+const roundTo = (v, step) => Math.round(v / step) * step;
+function plateauInfo(data, name, gym, beforeDate) {
+  let sess = sessionsFor(data, name, gym).filter(x => x.date < beforeDate);
+  for (let i = sess.length - 1; i > 0; i--) if (daysBetween(sess[i - 1].date, sess[i].date) >= BREAK_DAYS) { sess = sess.slice(i); break; }
+  if (sess.length < STALL_SESSIONS + 1) return null;
+  const recent = sess.slice(-STALL_SESSIONS);
+  const before = Math.max(...sess.slice(0, -STALL_SESSIONS).map(x => x.e1rm));
+  return Math.max(...recent.map(x => x.e1rm)) <= before ? { sessions: STALL_SESSIONS, since: recent[0].date } : null;
+}
+function suggestFor(data, name, gym, date, excludeId, setsBeforeNow) {
+  const last = lastPerformance(data, name, gym, date, excludeId);
+  if (!last) return null;
+  const sets = realSets(last.ex);
+  const idx = last.workout.exercises.indexOf(last.ex);
+  const setsBeforeThen = last.workout.exercises.slice(0, idx).reduce((n, e) => n + realSets(e).length, 0);
+  const gap = daysBetween(last.workout.date, date);
+  const shift = setsBeforeNow == null ? 0 : setsBeforeNow - setsBeforeThen;
+  const stall = gap < BREAK_DAYS ? plateauInfo(data, name, gym, date) : null;
+  const mode = gap >= BREAK_DAYS ? 'return' : shift >= 6 ? 'later' : stall ? 'stall' : 'progress';
+  let up = 0, more = 0;
+  const targets = sets.map(x => {
+    const t = { weight: x.weight, reps: x.reps, perDB: !!x.perDB };
+    if (x.weight == null || x.reps == null) return t;
+    const step = weightStep(x.weight, x.perDB);
+    const r = rirValue(x.rir);
+    if (mode === 'return') t.weight = Math.max(step, roundTo(x.weight * 0.9, step));
+    else if (mode === 'later') { if (shift >= 12 && r != null) t.reps = Math.max(1, x.reps - 1); }
+    else if (r != null && r >= 3) { t.weight = x.weight + step; up++; }
+    else if (r != null && r >= 0) {
+      if (x.reps >= 15) { t.weight = x.weight + step; t.reps = x.reps - 2; up++; } else { t.reps = x.reps + 1; more++; }
+    }
+    return t;
+  });
+  if (mode === 'stall') {
+    const top = targets.filter(t => t.weight != null).sort((a, b) => b.weight - a.weight)[0];
+    if (top) targets.push(Object.assign({}, top));
+  }
+  let note;
+  if (mode === 'return') note = 'First time in ' + Math.round(gap / 7) + ' weeks, so start about 10% lighter and build back up.';
+  else if (mode === 'later') note = 'This comes ' + shift + ' sets later in the workout than last time, so you\'ll be more tired. Matching last time is a win' + (shift >= 12 ? '; one rep fewer is fine.' : '.');
+  else if (mode === 'stall') note = 'No progress in your last ' + stall.sessions + ' sessions. Added one more set, since extra volume can break a plateau.';
+  else {
+    const parts = [];
+    if (up) parts.push('more weight on ' + up + (up > 1 ? ' sets' : ' set') + ' where you had 3+ reps left');
+    if (more) parts.push('one more rep on ' + more + (more > 1 ? ' sets' : ' set') + ' at the same weight');
+    const rated = sets.some(x => rirValue(x.rir) != null);
+    note = parts.length ? 'Try ' + parts.join(', and ') + '.'
+      : rated ? 'You went past failure last time, so matching it is the goal.'
+      : 'No RIR logged last time, so aim to match it. Log RIR and it can tell you when to add weight or reps.';
+    if (shift <= -6) note = 'Earlier in the workout than last time, so you\'re fresher. ' + note;
+  }
+  return { mode, note, targets, lastDate: last.workout.date, stall };
+}
+
+/* ---------- exercises worth adding today ----------
+   Looks at hard sets per muscle over the past 7 days plus what's already planned,
+   finds muscles this kind of day trains that are short of 12 sets, and suggests an
+   exercise you've done before for each (or a standard one if you haven't). Lifts
+   that have plateaued get a swap suggestion. */
+const DAY_MUSCLES = {
+  Chest: ['chest', 'shoulders', 'triceps'], Back: ['back', 'biceps', 'forearms'],
+  Legs: ['quads', 'hamstrings', 'glutes', 'calves'], Upper: ['chest', 'back', 'shoulders', 'biceps', 'triceps']
+};
+function mainMuscle(data, name) {
+  const m = Object.entries(musclesOf(data, name)).sort((a, b) => b[1] - a[1])[0];
+  return m ? m[0] : null;
+}
+function suggestExercises(data, plan) {
+  const today = plan.date;
+  const inPlan = new Set(plan.exercises.map(e => canon(data, e.name)));
+  const { vol } = muscleVolume(data, addDays(today, -7), addDays(today, -1));
+  plan.exercises.forEach(e => {
+    const n = e.sets.length;
+    Object.entries(musclesOf(data, e.name)).forEach(([m, k]) => { vol[m] += n * k; });
+  });
+  const muscles = DAY_MUSCLES[plan.type] || MUSCLE_ORDER.filter(m => m !== 'abs');
+  const mine = allExerciseNames(data).map(n => ({ n, last: (sortedWorkouts(data).find(w => w.exercises.some(e => canon(data, e.name) === n)) || {}).date || '' }))
+    .sort((a, b) => b.last.localeCompare(a.last));
+  const out = [];
+  const used = new Set(inPlan);
+  const pick = (m, avoid) => {
+    const own = mine.find(x => !used.has(x.n) && x.n !== avoid && musclesOf(data, x.n)[m] === 1 && !plateauInfo(data, x.n, plan.gym, today));
+    if (own) return { name: own.n, known: true };
+    const ones = e => Object.values(e.muscles).reduce((n, k) => n + k, 0); // most focused on this muscle first
+    const db = (typeof EXERCISE_DB !== 'undefined' ? EXERCISE_DB : []).filter(e => e.muscles[m] === 1 && !used.has(e.names[0]))
+      .sort((a, b) => ones(a) - ones(b))[0];
+    return db ? { name: db.names[0], known: false } : null;
+  };
+  // swaps for plateaued lifts already in the plan
+  plan.exercises.forEach((e, i) => {
+    const name = canon(data, e.name);
+    const st = plateauInfo(data, name, plan.gym, today);
+    const m = mainMuscle(data, name);
+    if (!st || !m) return;
+    const alt = pick(m, name);
+    if (!alt) return;
+    used.add(alt.name);
+    out.push({ kind: 'swap', index: i, from: name, name: alt.name, known: alt.known, why: name + ' hasn\'t improved in ' + st.sessions + ' sessions. A different exercise for the same muscle can get you moving again.' });
+  });
+  // muscles short of 12 hard sets this week
+  muscles.map(m => ({ m, have: vol[m] })).filter(x => x.have < VOLUME_LOW - 2)
+    .sort((a, b) => a.have - b.have)
+    .forEach(({ m, have }) => {
+      if (out.length >= 4) return;
+      const already = plan.exercises.findIndex(e => mainMuscle(data, e.name) === m);
+      if (already >= 0) {
+        const nm = canon(data, plan.exercises[already].name);
+        out.push({ kind: 'set', index: already, muscle: m, name: nm, known: true, why: MUSCLES[m].name + ': ' + fmtNum(Math.round(have * 2) / 2) + ' of 12+ hard sets in the past 7 days, counting today\'s plan.' });
+        return;
+      }
+      const alt = pick(m);
+      if (!alt) return;
+      used.add(alt.name);
+      out.push({ kind: 'add', muscle: m, name: alt.name, known: alt.known, why: MUSCLES[m].name + ': ' + fmtNum(Math.round(have * 2) / 2) + ' of 12+ hard sets in the past 7 days, counting today\'s plan.' });
+    });
+  return out.slice(0, 4);
+}
+
+/* a workout written back out in notes-app format */
+function workoutToNotes(data, w) {
+  const d = new Date(w.date + 'T12:00:00');
+  const head = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()] + ' ' + d.getDate() + ':' + (w.gym === 'College' ? ' College' : '');
+  const lines = [head];
+  w.exercises.forEach((ex, i) => {
+    lines.push((i + 1) + '. ' + canon(data, ex.name));
+    realSets(ex).forEach((x, j) => {
+      const wt = x.weight == null ? '' : fmtNum(x.weight) + (x.perDB ? 's' : '') + (x.note ? ' ' + x.note : '');
+      const reps = x.repsText || (x.reps == null ? '' : String(x.reps));
+      lines.push('SET ' + (j + 1) + '; ' + wt + ' for ' + reps + ' reps' + (x.rir ? ' RIR ' + x.rir : ''));
+    });
+  });
+  return lines.join('\n');
+}
+
 /* ---------- spotting the same exercise written two ways ----------
    "Incline DB Press" and "Incline DB Bench" are the same lift. Two names are
    merged automatically when all of these hold:
@@ -680,4 +831,4 @@ function undoAutoMerge(data, i) {
   data.autoMerged.splice(i, 1);
 }
 
-if (typeof module !== 'undefined') module.exports = { autoMerge, undoAutoMerge, __oklch: hexToOklch, __hex: oklchToHex, readName, muscleInfo, lookupExercise, exWords, MUSCLE_GROUP, musclesOf, hardSets, muscleVolume, volumeZone, weekStart, MUSCLE_ORDER, blendColor, GROUPS, FULL_BODY_COLOR, parseNotes, dayInfo, nameKey, canon, registerName, guessMuscle, compareSet, setText };
+if (typeof module !== 'undefined') module.exports = { suggestFor, suggestExercises, workoutToNotes, plateauInfo, rirValue, autoMerge, undoAutoMerge, __oklch: hexToOklch, __hex: oklchToHex, readName, muscleInfo, lookupExercise, exWords, MUSCLE_GROUP, musclesOf, hardSets, muscleVolume, volumeZone, weekStart, MUSCLE_ORDER, blendColor, GROUPS, FULL_BODY_COLOR, parseNotes, dayInfo, nameKey, canon, registerName, guessMuscle, compareSet, setText };

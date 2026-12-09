@@ -52,7 +52,26 @@ function initLog() {
     };
   }
   function blankSet() { return { weight: '', reps: '', rir: '', perDB: false, note: '', repsText: '' }; }
-  function isDone(s) { return s.weight !== '' && s.reps !== ''; }
+  function isDone(s) { return !s.planned && s.weight !== '' && s.reps !== ''; }
+  function plannedSet(t) {
+    return Object.assign(blankSet(), { weight: t.weight == null ? '' : String(t.weight), reps: t.reps == null ? '' : String(t.reps), perDB: !!t.perDB, planned: true });
+  }
+  const untouched = ex => ex.sets.every(s => s.planned || (s.weight === '' && s.reps === '' && s.rir === ''));
+
+  /* fill in today's targets for every exercise, in order, so fatigue from what
+     comes before each one is counted. Sets already logged are never changed. */
+  function retarget() {
+    let before = 0;
+    draft.exercises.forEach(ex => {
+      const sg = ex.name.trim() ? suggestFor(data, ex.name, draft.gym, draft.date, draft.id, before) : null;
+      ex.sug = sg ? { mode: sg.mode, note: sg.note } : null;
+      if (sg) {
+        if (untouched(ex) && ex.sets.length <= sg.targets.length + 1) ex.sets = sg.targets.map(plannedSet);
+        else ex.sets.forEach((s, j) => { if (s.planned && sg.targets[j]) Object.assign(s, plannedSet(sg.targets[j])); });
+      }
+      before += ex.sets.length;
+    });
+  }
   function otherGym(g) { return g === 'Regular' ? 'College' : 'Regular'; }
 
   /* last time at this gym; if never done here, the other gym's numbers for reference only */
@@ -72,6 +91,7 @@ function initLog() {
         sets: realSets(ex).map(s => Object.assign(blankSet(), { perDB: !!s.perDB }))
       })) : []
     };
+    retarget();
     saveDraft(draft);
     render();
     window.scrollTo(0, 0);
@@ -83,7 +103,7 @@ function initLog() {
       id: d.id || uid(), date: d.date, gym: d.gym, type: d.type || null, note: '',
       exercises: d.exercises.filter(ex => ex.name.trim()).map(ex => ({
         name: cleanName(ex.name), warmup: '',
-        sets: ex.sets.map(s => {
+        sets: ex.sets.filter(s => !s.planned).map(s => {
           const reps = s.reps === '' ? null : parseInt(s.reps, 10);
           const keepText = s.repsText && reps === parseInt(s.repsText.replace(/[~><]/g, ''), 10);
           return {
@@ -148,7 +168,8 @@ function initLog() {
       '<label class="field">Day <select data-d="type">' + typeOpts + '</select></label>' +
       '<div class="field">Gym ' + gymSwitch(draft.gym) + '</div>' +
       '</div></div>' +
-      '<p class="hint">Tap last time\'s numbers to copy them in. Press Enter to jump to the next box.</p>' +
+      suggestHTML() +
+      '<p class="hint">Today\'s targets are filled in. Tap <b>✓</b> when you hit a set, or type what you actually did. Only finished sets are saved.</p>' +
       '<datalist id="exNames">' + names + '</datalist>' +
       (cards || '<p class="lead" style="margin-top:16px">No exercises yet. Add one below.</p>') +
       '<div class="addex"><input list="exNames" id="newExName" placeholder="Add an exercise…" aria-label="Exercise name">' +
@@ -164,6 +185,23 @@ function initLog() {
       '</section>';
   }
 
+  function suggestHTML() {
+    if (draft.id) return '';
+    const list = suggestExercises(data, draft);
+    if (!list.length) return '';
+    const open = draft.sugOpen != null ? draft.sugOpen : !matchMedia('(max-width: 760px)').matches;
+    const btn = x => x.kind === 'add' ? '<button class="btn small" data-act="sg-add" data-name="' + esc(x.name) + '">+ Add</button>'
+      : x.kind === 'set' ? '<button class="btn small" data-act="sg-set" data-i="' + x.index + '">+1 set</button>'
+      : '<button class="btn small" data-act="sg-swap" data-i="' + x.index + '" data-name="' + esc(x.name) + '">Swap</button>';
+    const title = x => x.kind === 'add' ? 'Add <b>' + esc(x.name) + '</b>' + (x.known ? '' : ' <span class="dim">(new for you)</span>')
+      : x.kind === 'set' ? 'One more set of <b>' + esc(x.name) + '</b>'
+      : 'Swap <b>' + esc(x.from) + '</b> for <b>' + esc(x.name) + '</b>';
+    return '<details class="suggest"' + (open ? ' open' : '') + '><summary class="sg-head"><b>Suggested for today</b> <span class="sg-count">' + list.length + '</span>' +
+      '<span class="dim sg-sub">based on your past 7 days</span></summary>' +
+      list.map(x => '<div class="sg-item"><div><div class="sg-title">' + title(x) + '</div><div class="sg-why">' + esc(x.why) + '</div></div>' + btn(x) + '</div>').join('') +
+      '</details>';
+  }
+
   function exCardHTML(ex, i) {
     const g = muscleOf(data, ex.name || 'x');
     const h = history_(ex.name);
@@ -175,21 +213,23 @@ function initLog() {
     const refSets = h.ref ? realSets(h.ref.ex) : [];
     const rows = ex.sets.map((s, j) => {
       const ls = refSets[j];
-      const cmp = isRef ? null : compareSet(s.weight, s.reps, ls);
-      return '<tr data-set="' + j + '"' + (isDone(s) ? ' class="done"' : '') + '><td class="setno">' + (j + 1) + '</td>' +
+      const cmp = isRef || !isDone(s) ? null : compareSet(s.weight, s.reps, ls);
+      return '<tr data-set="' + j + '" class="' + (isDone(s) ? 'done' : s.planned ? 'planned' : '') + '"><td class="setno">' + (j + 1) + '</td>' +
         '<td>' + (ls ? '<button type="button" class="usebtn' + (isRef ? ' ref' : '') + '" data-act="use" title="Copy these numbers">' + esc(setText(ls)) + '</button>' : '<span class="dim">—</span>') +
         '<div class="cmp cmp-m">' + (cmp ? '<span class="badge ' + cmp.cls + '">' + cmp.text + '</span>' : '') + '</div></td>' +
         '<td><input type="number" inputmode="decimal" step="0.5" data-f="weight" value="' + esc(s.weight) + '" placeholder="lb" aria-label="Set ' + (j + 1) + ' weight"></td>' +
         '<td><input type="number" inputmode="numeric" data-f="reps" value="' + esc(s.reps) + '" placeholder="reps" aria-label="Set ' + (j + 1) + ' reps"></td>' +
         '<td><input class="rir" data-f="rir" value="' + esc(s.rir) + '" placeholder="RIR" aria-label="Set ' + (j + 1) + ' reps in reserve"></td>' +
         '<td class="cmp">' + (cmp ? '<span class="badge ' + cmp.cls + '">' + cmp.text + '</span>' : '') + '</td>' +
-        '<td><button class="iconbtn quiet" data-act="del-set" aria-label="Delete set ' + (j + 1) + '">✕</button></td></tr>';
+        '<td class="setbtns"><button class="checkbtn" data-act="check" aria-label="Set ' + (j + 1) + ' done" aria-pressed="' + isDone(s) + '">✓</button>' +
+        '<button class="iconbtn quiet" data-act="del-set" aria-label="Delete set ' + (j + 1) + '">✕</button></td></tr>';
     }).join('');
     return '<div class="excard" data-ex="' + i + '">' +
       '<div class="excard-head"><input class="exname" list="exNames" value="' + esc(ex.name) + '" aria-label="Exercise name">' + groupTag(g) +
       '<span class="exbtns"><button class="iconbtn quiet" data-act="up" aria-label="Move up">↑</button><button class="iconbtn quiet" data-act="down" aria-label="Move down">↓</button>' +
       '<button class="iconbtn quiet" data-act="del-ex" aria-label="Remove exercise">✕</button></span></div>' +
       (lastLine ? '<p class="lastline">' + esc(lastLine) + '</p>' : '') +
+      (ex.sug ? '<p class="target t-' + ex.sug.mode + '"><b>Today:</b> ' + esc(ex.sug.note) + '</p>' : '') +
       '<table class="sets"><thead><tr><th>Set</th><th>Last time</th><th>Weight</th><th>Reps</th><th>RIR</th><th></th><th></th></tr></thead><tbody>' + rows + '</tbody></table>' +
       '<button class="linkbtn" data-act="add-set">+ Add set</button>' +
       '</div>';
@@ -200,9 +240,11 @@ function initLog() {
     const tr = root.querySelector('[data-ex="' + i + '"] tr[data-set="' + j + '"]');
     if (!tr) return;
     const h = history_(ex.name);
-    const cmp = h.last ? compareSet(s.weight, s.reps, realSets(h.last.ex)[j]) : null;
+    const cmp = h.last && isDone(s) ? compareSet(s.weight, s.reps, realSets(h.last.ex)[j]) : null;
     tr.querySelectorAll('.cmp').forEach(el => { el.innerHTML = cmp ? '<span class="badge ' + cmp.cls + '">' + cmp.text + '</span>' : ''; });
     tr.classList.toggle('done', isDone(s));
+    tr.classList.toggle('planned', !!s.planned && !isDone(s));
+    const ck = tr.querySelector('.checkbtn'); if (ck) ck.setAttribute('aria-pressed', isDone(s));
     const pill = document.getElementById('labelPill');
     if (pill) pill.textContent = dayInfo(data, draftToWorkout(draft)).label || 'Empty';
     const c = counts();
@@ -216,7 +258,9 @@ function initLog() {
     const card = t.closest('[data-ex]');
     if (t.dataset.f && card) {
       const i = +card.dataset.ex, j = +t.closest('[data-set]').dataset.set;
-      draft.exercises[i].sets[j][t.dataset.f] = t.value;
+      const set = draft.exercises[i].sets[j];
+      set[t.dataset.f] = t.value;
+      set.planned = false;
       saveDraft(draft);
       refreshRow(i, j);
     } else if (t.classList.contains('exname') && card) {
@@ -226,6 +270,10 @@ function initLog() {
   });
 
   /* Enter jumps to the next box */
+  root.addEventListener('toggle', e => {
+    if (draft && e.target.classList && e.target.classList.contains('suggest')) { draft.sugOpen = e.target.open; saveDraft(draft); }
+  }, true);
+
   root.addEventListener('keydown', e => {
     if (e.key !== 'Enter') return;
     if (e.target.id === 'newExName') { e.preventDefault(); root.querySelector('[data-act="add-ex"]').click(); return; }
@@ -239,15 +287,15 @@ function initLog() {
   root.addEventListener('change', e => {
     if (!draft) return;
     const t = e.target;
-    if (t.classList.contains('exname')) { render(); return; }
-    if (t.dataset.d) { draft[t.dataset.d] = t.value || (t.dataset.d === 'type' ? null : t.value); saveDraft(draft); render(); }
+    if (t.classList.contains('exname')) { retarget(); saveDraft(draft); render(); return; }
+    if (t.dataset.d) { draft[t.dataset.d] = t.value || (t.dataset.d === 'type' ? null : t.value); retarget(); saveDraft(draft); render(); }
   });
 
   root.addEventListener('click', e => {
     const gymBtn = e.target.closest('[data-gym]');
     if (gymBtn) {
       localStorage.setItem('liftlog.gym', gymBtn.dataset.gym);
-      if (draft) { draft.gym = gymBtn.dataset.gym; saveDraft(draft); } else startGym = gymBtn.dataset.gym;
+      if (draft) { draft.gym = gymBtn.dataset.gym; retarget(); saveDraft(draft); } else startGym = gymBtn.dataset.gym;
       render();
       return;
     }
@@ -269,6 +317,7 @@ function initLog() {
       if (ls.weight != null) s.weight = String(ls.weight);
       if (ls.reps != null) s.reps = String(ls.reps);
       s.perDB = !!ls.perDB;
+      s.planned = false;
       const tr = b.closest('tr');
       tr.querySelector('[data-f="weight"]').value = s.weight;
       tr.querySelector('[data-f="reps"]').value = s.reps;
@@ -276,6 +325,30 @@ function initLog() {
       refreshRow(i, j);
       const repsBox = tr.querySelector('[data-f="reps"]');
       repsBox.focus(); repsBox.select();
+      return;
+    }
+    if (act === 'check') {
+      const tr = b.closest('[data-set]'), j = +tr.dataset.set;
+      const s = draft.exercises[i].sets[j];
+      if (isDone(s)) s.planned = true;
+      else if (s.weight === '' || s.reps === '') { tr.querySelector(s.weight === '' ? '[data-f="weight"]' : '[data-f="reps"]').focus(); return; }
+      else s.planned = false;
+      saveDraft(draft);
+      refreshRow(i, j);
+      return;
+    }
+    if (act === 'sg-add' || act === 'sg-swap') {
+      const name = b.dataset.name;
+      if (act === 'sg-swap') draft.exercises[+b.dataset.i] = { name, sets: [blankSet(), blankSet()] };
+      else draft.exercises.push({ name, sets: [blankSet(), blankSet()] });
+      retarget(); saveDraft(draft); render();
+      return;
+    }
+    if (act === 'sg-set') {
+      const ex = draft.exercises[+b.dataset.i];
+      const prev = ex.sets[ex.sets.length - 1];
+      ex.sets.push(prev ? Object.assign({}, prev, { rir: '', planned: true }) : blankSet());
+      saveDraft(draft); render();
       return;
     }
     if (act === 'add-set') {
@@ -289,8 +362,10 @@ function initLog() {
       draft.exercises.splice(i, 1);
     } else if (act === 'up' && i > 0) {
       draft.exercises.splice(i - 1, 0, draft.exercises.splice(i, 1)[0]);
+      retarget();
     } else if (act === 'down' && i < draft.exercises.length - 1) {
       draft.exercises.splice(i + 1, 0, draft.exercises.splice(i, 1)[0]);
+      retarget();
     } else if (act === 'add-ex') {
       const input = document.getElementById('newExName');
       const name = input.value.trim();
@@ -299,6 +374,7 @@ function initLog() {
       const ref = lastPerformance(data, c, draft.gym, draft.date, draft.id) || lastPerformance(data, c, otherGym(draft.gym), draft.date, draft.id);
       const n = ref ? realSets(ref.ex).length : 2;
       draft.exercises.push({ name: c, sets: Array.from({ length: n }, () => Object.assign(blankSet(), { perDB: !!(ref && realSets(ref.ex)[0].perDB) })) });
+      retarget();
     } else if (act === 'save') {
       const w = draftToWorkout(draft);
       if (!w.exercises.length) {
@@ -315,8 +391,10 @@ function initLog() {
       const idx = data.workouts.findIndex(x => x.id === w.id);
       if (idx >= 0) { w.note = data.workouts[idx].note || ''; data.workouts[idx] = w; } else data.workouts.push(w);
       saveData(data);
+      const skipped = draft.exercises.reduce((n, ex) => n + ex.sets.filter(x => x.planned).length, 0);
       draft = null; saveDraft(null);
       flash = msgHTML('Saved: <b>' + esc(dayInfo(data, w).label) + '</b> on ' + fmtDate(w.date) + '.' +
+        (skipped ? ' ' + skipped + ' planned set' + (skipped > 1 ? 's' : '') + ' you didn\'t check off ' + (skipped > 1 ? 'weren\'t' : 'wasn\'t') + ' saved.' : '') +
         (beat ? ' You beat last time on ' + beat + ' set' + (beat > 1 ? 's' : '') + '. 💪' : '') +
         ' <a href="calendar.html?date=' + w.date + '">See it on the calendar →</a>');
       render();
@@ -434,6 +512,7 @@ function initCalendar() {
         breakdownHTML(info.counts) +
         '<ul class="exlist">' + exs + '</ul>' +
         '<div class="actions"><a class="btn small" href="log.html?edit=' + w.id + '">Edit</a>' +
+        '<button class="btn ghost small copybtn" data-copy="' + w.id + '" title="Copy in notes format">Copy</button>' +
         '<button class="btn danger small" data-del="' + w.id + '">Delete</button></div></div>';
     }).join('');
   }
@@ -446,6 +525,20 @@ function initCalendar() {
     detail.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   });
   detail.addEventListener('click', e => {
+    const cp = e.target.closest('[data-copy]');
+    if (cp) {
+      const w = data.workouts.find(x => x.id === cp.dataset.copy);
+      const text = workoutToNotes(data, w);
+      const done = () => { cp.textContent = 'Copied ✓'; setTimeout(() => { cp.textContent = 'Copy'; }, 1600); };
+      const fallback = () => {
+        const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); done(); } catch (err) { prompt('Copy this workout:', text); }
+        ta.remove();
+      };
+      if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
+      return;
+    }
     const b = e.target.closest('[data-del]');
     if (!b || !confirm('Delete this workout? This can\'t be undone.')) return;
     data.workouts = data.workouts.filter(w => w.id !== b.dataset.del);
@@ -653,8 +746,6 @@ function initBalance() {
 
 /* A long gap (6+ weeks) between sessions is a break: strength dips after time off,
    so progress is measured from where you came back, not from before the break. */
-const BREAK_DAYS = 42;
-const daysBetween = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000);
 function lastBreak(sess) {
   for (let i = sess.length - 1; i > 0; i--) {
     const gap = daysBetween(sess[i - 1].date, sess[i].date);

@@ -149,7 +149,7 @@ table.sets th:nth-child(1) { width: 44px; }
 table.sets th:nth-child(2) { width: 30%; }
 table.sets th:nth-child(3), table.sets th:nth-child(4) { width: 104px; }
 table.sets th:nth-child(5) { width: 92px; }
-table.sets th:nth-child(7) { width: 40px; }
+table.sets th:nth-child(7) { width: 84px; }
 table.sets td { padding: 5px 6px; border-top: 1px solid var(--line); vertical-align: middle; }
 table.sets tr:first-child td { border-top-color: transparent; }
 table.sets td.setno { font-family: var(--mono); font-weight: 600; color: var(--faint); }
@@ -331,8 +331,8 @@ footer { margin-top: 30px; border-top: 1px solid var(--line); color: var(--muted
   table.sets th:nth-child(2) { width: auto; }
   table.sets th:nth-child(3) { width: 64px; }
   table.sets th:nth-child(4) { width: 52px; }
-  table.sets th:nth-child(5) { width: 50px; }
-  table.sets th:nth-child(7) { width: 28px; }
+  table.sets th:nth-child(5) { width: 48px; }
+  table.sets th:nth-child(7) { width: 60px; }
   table.sets th:nth-child(6), table.sets td.cmp { display: none; }
   table.sets td { padding: 4px 3px; }
   table.sets input, table.sets input.rir { max-width: none; padding: 7px 5px; font-size: 14px; }
@@ -467,3 +467,46 @@ tr.unknown td { background: var(--warn-bg); }
 .automerge .btn.small { padding: 3px 10px; font-size: 12.5px; }
 .chart .gapline { stroke-dasharray: 3 6; opacity: .55; }
 .chart .gaplabel { fill: var(--faint); font-style: italic; }
+
+/* ---------- today's targets, check-off and suggestions ---------- */
+table.sets tr.planned input:not(.rir) { color: var(--muted); border-style: dashed; font-style: italic; }
+table.sets td.setbtns { white-space: nowrap; }
+.checkbtn { width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--line-2); background: transparent; color: var(--faint); font-weight: 700; font-size: 15px; cursor: pointer; margin-right: 4px; transition: background .12s, color .12s, border-color .12s; }
+.checkbtn:hover { border-color: var(--good); color: var(--good); }
+.checkbtn[aria-pressed="true"] { background: var(--good); border-color: var(--good); color: #0c1a10; }
+.target { margin: -4px 0 8px 8px; font-size: 13px; color: var(--muted); line-height: 1.45; }
+.target b { color: var(--accent); font-weight: 700; }
+.target.t-later b, .target.t-return b { color: #ffc65c; }
+.target.t-stall b { color: #ff9b6b; }
+.suggest { border: 1px solid var(--line-2); background: linear-gradient(180deg, rgba(198, 244, 91, .06), transparent 70%), var(--surface-2); border-radius: 14px; padding: 12px 14px; margin: 16px 0 6px; }
+.sg-head { display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; }
+.sg-head::-webkit-details-marker { display: none; }
+.sg-head::after { content: '▾'; margin-left: auto; color: var(--faint); transition: transform .15s; }
+.suggest[open] .sg-head { margin-bottom: 4px; }
+.suggest[open] .sg-head::after { transform: rotate(180deg); }
+.sg-head .dim { font-size: 12.5px; }
+.sg-count { font-family: var(--mono); font-size: 12px; font-weight: 700; background: var(--accent); color: #11160a; border-radius: 99px; padding: 1px 8px; }
+.sg-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); }
+.sg-item:first-of-type { border-top: 0; }
+.sg-title { font-size: 14.5px; }
+.sg-why { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.sg-item .btn { flex-shrink: 0; }
+.sg-show { margin: 12px 0 0; }
+.copybtn { opacity: .75; }
+.copybtn:hover { opacity: 1; }
+@media (max-width: 760px) {
+  .sg-sub { display: none; }
+  .sg-item .btn { padding: 6px 12px; }
+}
+@media (max-width: 760px) {
+  table.sets td { padding: 5px 3px; }
+  table.sets input { padding: 8px 6px; font-size: 14px; }
+  table.sets input.rir { max-width: 52px; }
+  .checkbtn { width: 32px; height: 32px; margin-right: 0; }
+  table.sets td.setbtns .iconbtn { width: 22px; padding: 0; font-size: 12px; }
+  table.sets .usebtn { font-size: 12px; padding: 4px 6px; }
+}
+@media (max-width: 360px) {
+  table.sets th:nth-child(2), table.sets td:nth-child(2) { display: none; }
+  table.sets th:nth-child(3) { width: auto; }
+}
