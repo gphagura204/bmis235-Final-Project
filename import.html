@@ -26,10 +26,10 @@
     <h1><a href="index.html" class="brand"><span class="mark" aria-hidden="true"></span>Lift Log</a></h1>
     <nav class="menu" aria-label="Site menu">
       <a href="index.html">Home</a>
-      <a href="log.html">Log a Workout</a>
+      <a href="log.html">Log<span class="long"> a Workout</span></a>
       <a href="calendar.html">Calendar</a>
       <a href="progress.html">Progress</a>
-      <a href="import.html" aria-current="page">Import &amp; Exercises</a>
+      <a href="import.html" aria-current="page">Import<span class="long"> &amp; Exercises</span></a>
     </nav>
   </div>
 </header>
@@ -57,12 +57,6 @@
   </section>
 
   <section class="block">
-    <h2>Your exercises</h2>
-    <p class="lead">Each exercise is matched to the muscles it trains: solid chips are main muscles, dashed ½ chips are muscles that help. If one looks wrong, pick its main muscle. If you wrote the same exercise two ways, merge them.</p>
-    <div id="exTable"></div>
-  </section>
-
-  <section class="block">
     <h2>Backup</h2>
     <p class="lead">Your workouts live in this browser only. Download a backup now and then, and use it to move your data to another computer or phone.</p>
     <div class="actions">
@@ -72,6 +66,12 @@
       <button class="btn danger" id="wipeBtn">Delete all my data</button>
     </div>
     <div id="backupMsg"></div>
+  </section>
+
+  <section class="block">
+    <h2>Your exercises</h2>
+    <p class="lead">Each exercise is matched to the muscles it trains: solid chips are main muscles, dashed ½ chips are muscles that help. Open the list if one looks wrong (pick its main muscle) or you wrote the same exercise two ways (merge them).</p>
+    <div id="exTable"></div>
   </section>
 </main>
 

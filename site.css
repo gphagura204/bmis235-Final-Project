@@ -582,3 +582,32 @@ table.sets td.setbtns { white-space: nowrap; }
 .demobar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 16px; padding: 10px 14px; border-radius: 12px; border: 1px dashed var(--line-2, var(--line)); background: var(--surface-2); font-size: 13.5px; color: var(--muted); }
 .demobar span { flex: 1 1 260px; }
 .demobar b { color: var(--text); }
+
+/* ---------- first-visit review fixes ---------- */
+.ddate { font-size: 14px; color: var(--muted); margin-bottom: 6px; }
+.wnote { font-size: 12px; color: var(--muted); }
+.usebtn small { font-size: inherit; color: var(--muted); }
+.usebtn small::before { content: ' · '; }
+.showall { display: block; margin: 10px auto 0; }
+details.exdetails > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); font-size: 14px; }
+details.exdetails > summary::-webkit-details-marker { display: none; }
+details.exdetails > summary .pchange { margin-left: auto; font-size: 13px; color: var(--accent); }
+details.exdetails[open] > summary { margin-bottom: 12px; }
+details.exdetails[open] > summary .pchange { opacity: .6; }
+.toollist li { position: relative; }
+.toollist a::before { content: ''; position: absolute; inset: 0; border-radius: 14px; }
+.toollist a::after { content: ' →'; color: var(--accent); opacity: 0; transition: opacity .15s; }
+.toollist li:hover a::after, .toollist a:focus-visible::after { opacity: 1; }
+.toollist li:hover { border-color: var(--accent); }
+@media (max-width: 760px) {
+  nav.menu .long { display: none; }
+  nav.menu { flex-wrap: nowrap; justify-content: space-between; }
+  nav.menu a { padding: 7px 10px; }
+  .excard-head { flex-wrap: wrap; row-gap: 2px; }
+  .excard-head input.exname { flex: 1 1 100%; }
+  .excard-head .exbtns { margin-left: auto; }
+  table.sets .usebtn { white-space: nowrap; text-align: left; line-height: 1.25; letter-spacing: -.3px; }
+  table.sets .usebtn small { display: block; font-size: 10.5px; }
+  table.sets .usebtn small::before { content: none; }
+  .toollist a::after { opacity: 1; }
+}

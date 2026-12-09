@@ -79,7 +79,7 @@ function buildDemo() {
   const start = addDays(weekStart(today), -7 * 15);
   // name, starting weight, gain per week, dumbbell (per hand), stalled
   const L = {
-    bench: ['Bench Press', 135, 2.2], idb: ['Incline Dumbbell Press', 45, 0.6, true], pec: ['Pec Deck', 120, 0, false, true],
+    bench: ['Bench Press', 135, 2.2], idb: ['Incline Dumbbell Press', 45, 1.1, true], pec: ['Pec Deck', 120, 0, false, true],
     push: ['Tricep Pushdown', 45, 0.8], lat: ['Cable Lateral Raise', 10, 0.2],
     pull: ['Wide Grip Lat Pulldown', 120, 2], row: ['Seated Cable Row', 120, 2], rfly: ['Single Arm Reverse Fly', 70, 1.2],
     curl: ['Incline Dumbbell Curl', 20, 0.4, true], ham: ['Hammer Curl', 25, 0.4, true],
@@ -1045,12 +1045,22 @@ function suggestExercises(data, plan) {
     .sort((a, b) => b.last.localeCompare(a.last));
   const out = [];
   const used = new Set(inPlan);
+  // how alike two exercises are by the muscles they train, so a swap stays the same kind of
+  // lift (a press for a press, a fly for a fly)
+  const sim = (p, q) => {
+    let s = 0;
+    new Set(Object.keys(p).concat(Object.keys(q))).forEach(k => { const a = p[k] || 0, b = q[k] || 0; s += Math.min(a, b) - 0.5 * Math.abs(a - b); });
+    return s;
+  };
   const pick = (m, avoid) => {
-    const own = mine.find(x => !used.has(x.n) && x.n !== avoid && musclesOf(data, x.n)[m] === 1 && !plateauInfo(data, x.n, plan.gym, today));
-    if (own) return { name: own.n, known: true };
+    const like = avoid ? musclesOf(data, avoid) : null;
+    const own = mine.filter(x => !used.has(x.n) && x.n !== avoid && musclesOf(data, x.n)[m] === 1 && !plateauInfo(data, x.n, plan.gym, today) &&
+      (!like || sim(like, musclesOf(data, x.n)) >= 1));
+    if (like) own.sort((a, b) => sim(like, musclesOf(data, b.n)) - sim(like, musclesOf(data, a.n)));
+    if (own.length) return { name: own[0].n, known: true };
     const ones = e => Object.values(e.muscles).reduce((n, k) => n + k, 0); // most focused on this muscle first
-    const db = (typeof EXERCISE_DB !== 'undefined' ? EXERCISE_DB : []).filter(e => e.muscles[m] === 1 && !used.has(e.names[0]))
-      .sort((a, b) => ones(a) - ones(b))[0];
+    const db = (typeof EXERCISE_DB !== 'undefined' ? EXERCISE_DB : []).filter(e => e.muscles[m] === 1 && !used.has(e.names[0]) && e.names[0] !== avoid)
+      .sort((a, b) => like ? sim(like, b.muscles) - sim(like, a.muscles) : ones(a) - ones(b))[0];
     return db ? { name: db.names[0], known: false } : null;
   };
   // swaps for plateaued lifts already in the plan

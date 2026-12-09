@@ -218,7 +218,7 @@ function initLog() {
       const ls = refSets[j];
       const cmp = isRef || !isDone(s) ? null : compareSet(s.weight, s.reps, ls);
       return '<tr data-set="' + j + '" class="' + (isDone(s) ? 'done' : s.planned ? 'planned' : '') + '"><td class="setno">' + (j + 1) + '</td>' +
-        '<td>' + (ls ? '<button type="button" class="usebtn' + (isRef ? ' ref' : '') + '" data-act="use" title="Copy these numbers">' + esc(setText(ls)) + '</button>' : '<span class="dim">—</span>') +
+        '<td>' + (ls ? '<button type="button" class="usebtn' + (isRef ? ' ref' : '') + '" data-act="use" title="Copy these numbers">' + (t => { const i = t.indexOf(' · '); return i < 0 ? esc(t) : esc(t.slice(0, i)) + '<small>' + esc(t.slice(i + 3)) + '</small>'; })(setText(ls)) + '</button>' : '<span class="dim">—</span>') +
         '<div class="cmp cmp-m">' + (cmp ? '<span class="badge ' + cmp.cls + '">' + cmp.text + '</span>' : '') + '</div></td>' +
         '<td><input type="number" inputmode="decimal" step="0.5" data-f="weight" value="' + esc(s.weight) + '" placeholder="lb" aria-label="Set ' + (j + 1) + ' weight"></td>' +
         '<td><input type="number" inputmode="numeric" data-f="reps" value="' + esc(s.reps) + '" placeholder="reps" aria-label="Set ' + (j + 1) + ' reps"></td>' +
@@ -513,10 +513,10 @@ function initCalendar() {
     detail.innerHTML = list.map(w => {
       const info = dayInfo(data, w);
       const exs = w.exercises.map(ex => '<li>' + groupTag(muscleOf(data, ex.name)) + ' <b>' + esc(canon(data, ex.name)) + '</b>' +
-        (ex.warmup ? ' <span class="dgym">(' + esc(ex.warmup) + ')</span>' : '') +
+        (ex.warmup ? ' <span class="wnote">(' + esc(ex.warmup) + ')</span>' : '') +
         '<div class="setline">' + realSets(ex).map(setText).map(esc).join(' &nbsp;|&nbsp; ') + '</div></li>').join('');
       return '<div style="margin-bottom:18px"><h3><span class="daydot" style="background:' + blendColor(info.counts) + '"></span>' + esc(info.label) + '</h3>' +
-        '<div class="dgym" style="font-size:14px">' + fmtDate(w.date, true) + (w.gym === 'College' ? ' · <span class="gympill">College</span>' : '') + (w.note ? ' · note: ' + esc(w.note) : '') + '</div>' +
+        '<div class="ddate">' + fmtDate(w.date, true) + (w.gym === 'College' ? ' · <span class="gympill">College</span>' : '') + (w.note ? ' · note: ' + esc(w.note) : '') + '</div>' +
         breakdownHTML(info.counts) +
         '<ul class="exlist">' + exs + '</ul>' +
         (w.cardio ? '<p class="cardionote" title="Cardio isn\'t counted in sets or muscle balance">+ cardio · ' + esc(w.cardio) + '</p>' : '') +
@@ -1083,20 +1083,24 @@ function initProgress() {
   }
 
   /* ---- table view (every value, no hovering needed) ---- */
+  let tableAll = false;
+  tableEl.addEventListener('click', e => { if (e.target.closest('#showAllSess')) { tableAll = true; renderTable(state.lastSess); } });
   function renderTable(sess) {
+    state.lastSess = sess;
+    const SHOW = 8;
     const rows = sess.slice().reverse().map((s, i, arr) => {
       const prev = arr[i + 1];
       const gap = prev ? daysBetween(prev.date, s.date) : 0;
       const d = prev && gap < BREAK_DAYS ? s[state.metric] - prev[state.metric] : null;
-      return '<tr><td>' + fmtDate(s.date, true) + '</td>' +
+      return '<tr><td>' + fmtDate(s.date) + '</td>' +
         '<td class="mono setscol">' + esc(s.sets.map(x => setText(x).split(' · ')[0]).join(', ')) + '</td>' +
         '<td class="mono">' + esc(setText(s.best)) + '</td>' +
         '<td class="mono num">' + fmtVal(s.heaviest) + '</td>' +
         '<td class="mono num">' + fmtVal(s.e1rm) + '</td>' +
         '<td class="mono num">' + fmtVal(s.volume) + '</td>' +
         '<td class="num">' + (d == null ? '<span class="dim">' + (prev ? 'after ' + Math.round(gap / 7) + '-week break' : 'first') + '</span>' : '<span class="delta ' + (d > 0 ? 'up' : d < 0 ? 'down' : 'flat') + '">' + (d > 0 ? '▲ +' : d < 0 ? '▼ −' : '■ ') + fmtVal(Math.abs(d)) + '</span>') + '</td></tr>';
-    }).join('');
-    tableEl.innerHTML = '<div class="tablewrap"><table class="extable sesstable"><thead><tr><th>Date</th><th class="setscol">Sets</th><th>Best set</th><th class="num">Heaviest</th><th class="num">Est. max</th><th class="num">Volume</th><th class="num">vs. before (' + esc(METRICS[state.metric].label.toLowerCase()) + ')</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+    });
+    tableEl.innerHTML = '<div class="tablewrap"><table class="extable sesstable"><thead><tr><th>Date</th><th class="setscol">Sets</th><th>Best set</th><th class="num">Heaviest</th><th class="num">Est. max</th><th class="num">Volume</th><th class="num">vs. before (' + esc(METRICS[state.metric].label.toLowerCase()) + ')</th></tr></thead><tbody>' + (tableAll ? rows : rows.slice(0, SHOW)).join('') + '</tbody></table></div>' + (!tableAll && rows.length > SHOW ? '<button type="button" class="linkbtn showall" id="showAllSess">Show all ' + rows.length + ' sessions</button>' : '');
   }
 
   function renderAll() { renderTiles(); renderFilters(); renderChart(); }
@@ -1254,8 +1258,14 @@ function initImport() {
     }).join('');
     const merged = (data.autoMerged || []).map((m, i) =>
       '<li><b>' + esc(m.from) + '</b> → <b>' + esc(m.to) + '</b> <button type="button" class="btn ghost small" data-undo="' + i + '">Not the same</button></li>').join('');
+    const needs = names.filter(n => muscleInfo(data, n).source === 'none').length;
+    const guesses = names.filter(n => muscleInfo(data, n).source === 'predicted').length;
+    const wasOpen = exTable.querySelector('details.exdetails')?.open;
+    const sum = names.length + ' exercise' + (names.length === 1 ? '' : 's') + ' · ' +
+      (needs ? '<b class="t-under">' + needs + ' need' + (needs === 1 ? 's' : '') + ' a muscle picked</b>' : guesses ? guesses + ' best guess' + (guesses === 1 ? '' : 'es') + ' to check' : 'all recognized');
     exTable.innerHTML = (merged ? '<div class="automerge"><p>Spotted as the same exercise (same lift, similar weights, never done together), so they\'re tracked as one:</p><ul>' + merged + '</ul></div>' : '') +
-      '<table class="extable"><thead><tr><th>Exercise</th><th>Workouts</th><th>Counts toward</th><th>Main muscle</th><th>Same exercise as…</th></tr></thead><tbody>' + rows + '</tbody></table>';
+      '<details class="exdetails"' + (wasOpen || needs ? ' open' : '') + '><summary><span>' + sum + '</span><span class="pchange">Show the list</span></summary>' +
+      '<table class="extable"><thead><tr><th>Exercise</th><th>Workouts</th><th>Counts toward</th><th>Main muscle</th><th>Same exercise as…</th></tr></thead><tbody>' + rows + '</tbody></table></details>';
   }
   exTable.addEventListener('click', e => {
     const b = e.target.closest('[data-undo]');
