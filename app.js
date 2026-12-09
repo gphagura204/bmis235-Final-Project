@@ -686,49 +686,55 @@ function initProgress() {
   if (!METRICS[state.metric]) state.metric = 'e1rm';
   const lift = () => lifts.find(l => l.name === state.name);
 
-  /* ---- tiles ---- */
+  /* ---- tiles, grouped by muscle group with a chip row to filter ---- */
+  const groupsWithLifts = ['chest', 'back', 'legs', 'shoulders', 'arms', 'other'].filter(g => lifts.some(l => l.group === g));
+  let tileGroup = lifts.find(l => l.name === state.name).group;
+  const chipsEl = document.createElement('div');
+  chipsEl.className = 'seg groupchips'; chipsEl.setAttribute('role', 'group'); chipsEl.setAttribute('aria-label', 'Show lifts for');
+  tilesEl.before(chipsEl);
+  chipsEl.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { tileGroup = b.dataset.g; renderTiles(); } });
+  function tile(l) {
+    const sess = l.gyms[l.latest.gym];
+    const first = sess[0], last = sess[sess.length - 1];
+    const btn = document.createElement('button');
+    btn.className = 'lifttile' + (l.name === state.name ? ' on' : '');
+    btn.dataset.name = l.name;
+    const top = document.createElement('div'); top.className = 'lt-top';
+    const nm = document.createElement('span'); nm.className = 'lt-name'; nm.textContent = l.name;
+    top.appendChild(nm);
+    const val = document.createElement('div'); val.className = 'lt-val'; val.textContent = setText(last.best).split(' · ')[0];
+    const sub = document.createElement('div'); sub.className = 'lt-sub';
+    if (sess.length > 1) {
+      const d = last.e1rm - first.e1rm;
+      const delta = document.createElement('span');
+      delta.className = 'delta ' + (d > 0 ? 'up' : d < 0 ? 'down' : 'flat');
+      delta.textContent = (d > 0 ? '▲ +' : d < 0 ? '▼ −' : '■ ') + fmtVal(Math.abs(d)) + ' lb';
+      sub.appendChild(delta);
+      sub.appendChild(document.createTextNode(' est. max since ' + fmtDate(first.date)));
+    } else sub.textContent = '1 session so far';
+    if (l.latest.gym === 'College') sub.insertAdjacentHTML('beforeend', ' <span class="gympill">College</span>');
+    const mid = document.createElement('div'); mid.className = 'lt-mid';
+    mid.append(val, sparkline(sess.map(s => s.e1rm)));
+    btn.append(top, mid, sub);
+    return btn;
+  }
   function renderTiles() {
+    const count = g => lifts.filter(l => g === 'all' || l.group === g).length;
+    chipsEl.innerHTML = ['all', ...groupsWithLifts].map(g =>
+      '<button type="button" data-g="' + g + '" aria-pressed="' + (g === tileGroup) + '">' +
+      (g === 'all' ? 'All' : '<i class="gdot" style="background:' + GROUPS[g].color + '"></i>' + GROUPS[g].label) +
+      ' <span class="cnt">' + count(g) + '</span></button>').join('');
     tilesEl.textContent = '';
-    lifts.slice()
-      .sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) || b.latest.date.localeCompare(a.latest.date))
-      .forEach(l => {
-        const sess = l.gyms[l.latest.gym];
-        const first = sess[0], last = sess[sess.length - 1];
-        const btn = document.createElement('button');
-        btn.className = 'lifttile' + (l.name === state.name ? ' on' : '');
-        btn.dataset.name = l.name;
-        const top = document.createElement('div'); top.className = 'lt-top';
-        const nm = document.createElement('span'); nm.className = 'lt-name'; nm.textContent = l.name;
-        top.appendChild(nm);
-        top.insertAdjacentHTML('beforeend', groupTag(l.group));
-        const val = document.createElement('div'); val.className = 'lt-val'; val.textContent = setText(last.best).split(' · ')[0];
-        const sub = document.createElement('div'); sub.className = 'lt-sub';
-        if (sess.length > 1) {
-          const d = last.e1rm - first.e1rm;
-          const delta = document.createElement('span');
-          delta.className = 'delta ' + (d > 0 ? 'up' : d < 0 ? 'down' : 'flat');
-          delta.textContent = (d > 0 ? '▲ +' : d < 0 ? '▼ −' : '■ ') + fmtVal(Math.abs(d)) + ' lb';
-          sub.appendChild(delta);
-          sub.appendChild(document.createTextNode(' est. max since ' + fmtDate(first.date)));
-        } else sub.textContent = '1 session so far';
-        if (l.latest.gym === 'College') sub.insertAdjacentHTML('beforeend', ' <span class="gympill">College</span>');
-        const mid = document.createElement('div'); mid.className = 'lt-mid';
-        mid.append(val, sparkline(sess.map(s => s.e1rm)));
-        btn.append(top, mid, sub);
-        tilesEl.appendChild(btn);
-      });
-    // phones: show the first 6 lifts, the rest behind a button
-    let more = document.getElementById('moreLifts');
-    if (lifts.length > 6) {
-      if (!more) {
-        more = document.createElement('button');
-        more.id = 'moreLifts'; more.type = 'button'; more.className = 'btn ghost morelifts';
-        tilesEl.after(more);
-        more.onclick = () => { tilesEl.classList.toggle('collapsed'); more.textContent = tilesEl.classList.contains('collapsed') ? 'Show all ' + lifts.length + ' lifts' : 'Show fewer'; };
-        tilesEl.classList.add('collapsed');
+    const byRecent = (a, b) => b.latest.date.localeCompare(a.latest.date);
+    (tileGroup === 'all' ? groupsWithLifts : [tileGroup]).forEach(g => {
+      const list = lifts.filter(l => l.group === g).sort(byRecent);
+      if (tileGroup === 'all') {
+        const h = document.createElement('h3'); h.className = 'tilegroup';
+        h.innerHTML = '<i class="gdot" style="background:' + GROUPS[g].color + '"></i>' + GROUPS[g].label + ' <span>' + list.length + (list.length === 1 ? ' lift' : ' lifts') + '</span>';
+        tilesEl.appendChild(h);
       }
-      more.textContent = tilesEl.classList.contains('collapsed') ? 'Show all ' + lifts.length + ' lifts' : 'Show fewer';
-    }
+      list.forEach(l => tilesEl.appendChild(tile(l)));
+    });
   }
   tilesEl.addEventListener('click', e => {
     const t = e.target.closest('.lifttile');

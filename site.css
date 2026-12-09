@@ -427,12 +427,9 @@ tr.unknown td { background: var(--warn-bg); }
 .toollist { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #sessTable, .tablewrap { min-width: 0; max-width: 100%; }
 .tablewrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-.morelifts { display: none; margin-top: 12px; width: 100%; }
 @media (max-width: 760px) {
   .toollist { grid-template-columns: 1fr; }
   nav.menu { flex-wrap: wrap; overflow: visible; justify-content: center; }
-  .lifttiles.collapsed .lifttile:nth-child(n+7) { display: none; }
-  .morelifts { display: block; }
   /* exercises table becomes stacked cards */
   table.extable:not(.sesstable), table.extable:not(.sesstable) tbody, table.extable:not(.sesstable) tr, table.extable:not(.sesstable) td { display: block; width: 100%; }
   table.extable:not(.sesstable) thead { display: none; }
@@ -447,3 +444,17 @@ tr.unknown td { background: var(--warn-bg); }
   tr.unknown td { background: none; }
 }
 @media (max-width: 760px) { header.top { position: static; } }
+
+/* lifts grouped by muscle group */
+.groupchips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+.groupchips button { display: inline-flex; align-items: center; gap: 7px; }
+.groupchips .cnt { font-family: var(--mono); font-size: 12px; color: var(--faint); }
+.groupchips button[aria-pressed="true"] .cnt { color: inherit; opacity: .7; }
+.gdot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+.tilegroup { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin: 10px 0 -2px; font-size: 14px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.tilegroup:first-child { margin-top: 0; }
+.tilegroup span { font-family: var(--mono); font-size: 12px; text-transform: none; letter-spacing: 0; color: var(--faint); font-weight: 500; }
+@media (max-width: 760px) {
+  .groupchips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .groupchips button { white-space: nowrap; flex-shrink: 0; padding: 6px 11px; }
+}
