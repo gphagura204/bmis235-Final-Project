@@ -18,7 +18,31 @@ const GROUPS = {
 /* Order checked with a colorblind-safety validator: neighbours stay distinct. */
 const GROUP_ORDER = ['chest', 'back', 'shoulders', 'arms', 'legs', 'other'];
 const DAY_TYPES = ['Chest', 'Back', 'Legs', 'Upper'];
-const GYMS = ['Regular', 'College'];
+/* Gyms are the user's own list. The first is their main gym (no tag shown anywhere).
+   Different gyms have different machines, so a lift is only compared with the same gym. */
+const DEFAULT_GYM = 'My gym';
+const DEMO_GYM_2 = 'Campus gym';
+function gymsOf(data) { return data && data.gyms && data.gyms.length ? data.gyms : [DEFAULT_GYM]; }
+function mainGym(data) { return gymsOf(data)[0]; }
+function isMainGym(data, g) { return !g || g === mainGym(data); }
+function gymPill(data, g) { return isMainGym(data, g) ? '' : '<span class="gympill">' + esc(g) + '</span>'; }
+function normalizeGyms(d) {
+  const out = [];
+  (Array.isArray(d.gyms) ? d.gyms : []).forEach(g => { g = String(g || '').trim(); if (g && !out.includes(g)) out.push(g); });
+  const used = (d.workouts || []).map(w => w.gym).filter(Boolean);
+  if (!out.length) out.push(!used.length ? DEFAULT_GYM : used.includes('Regular') ? 'Regular' : used[0]);
+  used.forEach(g => { if (!out.includes(g)) out.push(g); });
+  return out;
+}
+/* the most recent time a lift was done at any OTHER gym, shown for reference only */
+function refPerformance(data, name, gym, beforeDate, excludeId) {
+  let best = null;
+  gymsOf(data).filter(g => g !== gym).forEach(g => {
+    const p = lastPerformance(data, name, g, beforeDate, excludeId);
+    if (p && (!best || p.workout.date > best.workout.date)) best = p;
+  });
+  return best;
+}
 
 /* ---------- small helpers ---------- */
 function esc(s) {
@@ -41,7 +65,8 @@ function fmtDate(iso, withYear) {
 /* ---------- storage ---------- */
 /* shape any saved or restored object into the current format */
 function normalizeData(d) {
-  const data = { workouts: d.workouts || [], aliases: d.aliases || {}, muscles: d.muscles || {}, targets: d.targets || {}, autoMerged: d.autoMerged || [], keepApart: d.keepApart || [], keyV: d.keyV || 1, plan: normalizePlan(d.plan), demo: !!d.demo };
+  const data = { workouts: d.workouts || [], aliases: d.aliases || {}, muscles: d.muscles || {}, targets: d.targets || {}, autoMerged: d.autoMerged || [], keepApart: d.keepApart || [], keyV: d.keyV || 1, plan: normalizePlan(d.plan), demo: !!d.demo, gyms: normalizeGyms(d) };
+  data.workouts.forEach(w => { if (!w.gym) w.gym = data.gyms[0]; });
   if (data.keyV < KEY_VERSION) rekeyNames(data);
   return data;
 }
@@ -64,7 +89,9 @@ function leaveDemo(data) {
   localStorage.setItem(DEMO_DONE_KEY, '1');
   if (!data.demo) return false;
   const own = data.workouts.filter(w => !w.demo);
+  const keepGyms = gymsOf(data).filter(g => g !== DEMO_GYM_2 || own.some(w => w.gym === g));
   Object.assign(data, normalizeData({ keyV: KEY_VERSION }), { workouts: own });
+  data.gyms = normalizeGyms({ gyms: keepGyms, workouts: own });
   return true;
 }
 
@@ -115,11 +142,11 @@ function buildDemo() {
       const date = addDays(mon, off);
       if (date > today) return;
       const college = (wk === 5 || wk === 12) && (day === 'Chest' || day === 'Back');
-      workouts.push({ id: 'demo-' + date, demo: true, date, gym: college ? 'College' : 'Regular', type: null, note: '', cardio: '',
+      workouts.push({ id: 'demo-' + date, demo: true, date, gym: college ? DEMO_GYM_2 : DEFAULT_GYM, type: null, note: '', cardio: '',
         exercises: DAYS[day].map(k => exercise(k, wk, college)) });
     });
   }
-  return { workouts, demo: true, keyV: KEY_VERSION };
+  return { workouts, demo: true, keyV: KEY_VERSION, gyms: [DEFAULT_GYM, DEMO_GYM_2] };
 }
 function saveData(data) { if (typeof autoMerge === 'function') autoMerge(data); localStorage.setItem(STORE_KEY, JSON.stringify(data)); }
 function loadDraft() { try { return JSON.parse(localStorage.getItem(DRAFT_KEY)); } catch (e) { return null; } }
@@ -464,7 +491,10 @@ function parseSetBody(body) {
 const CARDIO = /^(treadmill|incline walk|walk(ing)?|run(ning)?|jog(ging)?|bike|cycl(e|ing)|spin|elliptical|stair\s?master|stairs|stepper|rowing machine|rower|erg|swim(ming)?|jump rope|cardio|sauna|stretch(ing)?)\b/i;
 
 /* Returns { workouts, problems } — problems are lines it couldn't read. */
-function parseNotes(text, year) {
+function parseNotes(text, year, gyms) {
+  gyms = gyms && gyms.length ? gyms : ['Regular'];
+  const others = gyms.slice(1).sort((a, b) => b.length - a.length);
+  const gymFromNote = note => { const n = note.toLowerCase(); return others.find(g => n.includes(g.toLowerCase())) || (/college/i.test(note) ? 'College' : gyms[0]); };
   const workouts = [], problems = [];
   const lines = String(text).replace(/\r/g, '').replace(DATE_MIDLINE, '\n$&').split('\n');
   const today = todayISO();
@@ -491,7 +521,7 @@ function parseNotes(text, year) {
       // up to today, so a date that would be in the future is from last year
       let date = iso(yrNum || headYear || year);
       if (!yrNum && !headYear && date > today && year === +today.slice(0, 4)) date = iso(year - 1);
-      w = { id: uid(), date: date, gym: /college/i.test(note) ? 'College' : 'Regular', type: null, note: note, cardio: '', exercises: [] };
+      w = { id: uid(), date: date, gym: gymFromNote(note), type: null, note: note, cardio: '', exercises: [] };
       workouts.push(w); ex = null; cardio = null; return;
     }
     const s = line.match(/^set\s*(\d+)?\s*[;,:.]?\s*(.*)$/i);
@@ -1097,7 +1127,7 @@ function suggestExercises(data, plan) {
 /* a workout written back out in notes-app format */
 function workoutToNotes(data, w) {
   const d = new Date(w.date + 'T12:00:00');
-  const head = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()] + ' ' + d.getDate() + ':' + (w.gym === 'College' ? ' College' : '');
+  const head = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()] + ' ' + d.getDate() + ':' + (isMainGym(data, w.gym) ? '' : ' ' + w.gym);
   const lines = [head];
   w.exercises.forEach((ex, i) => {
     lines.push((i + 1) + '. ' + canon(data, ex.name));
@@ -1136,7 +1166,7 @@ function autoMerge(data) {
     const it = info[n] || (info[n] = { n, days: new Set(), w: {}, sessions: 0 });
     it.days.add(w.date); it.sessions++;
     const top = Math.max(0, ...ex.sets.map(s => +s.weight || 0));
-    if (top) (it.w[w.gym || 'Regular'] = it.w[w.gym || 'Regular'] || []).push(top);
+    if (top) (it.w[w.gym || 'main'] = it.w[w.gym || 'main'] || []).push(top);
   }));
   const med = a => { const b = a.slice().sort((x, y) => x - y); return b[Math.floor(b.length / 2)]; };
   const list = Object.values(info).map(it => {

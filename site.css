@@ -611,3 +611,19 @@ details.exdetails[open] > summary .pchange { opacity: .6; }
   table.sets .usebtn small::before { content: none; }
   .toollist a::after { opacity: 1; }
 }
+
+/* ---------- gyms ---------- */
+.gymrow, .gymone { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.gymname { font-weight: 600; padding: 7px 0; }
+.linkbtn { background: none; border: 0; padding: 4px 2px; color: var(--accent); font: inherit; font-size: 13px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+.linkbtn.danger { color: var(--bad, #f87171); }
+.gymedit { margin: 14px 0 4px; padding: 14px 16px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel-2, rgba(255,255,255,.02)); }
+.gymedit ul { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 8px; }
+.gymedit li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.gymedit li input { flex: 0 1 220px; min-width: 0; }
+.gymedit .addex { margin: 6px 0 10px; }
+.gymedit li input { padding: 8px 12px; border: 1px solid var(--line-2); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text); font-weight: 500; font-size: 14.5px; }
+.gymedit li input:focus { outline: none; border-color: var(--accent); }
+.gymedit .addex .btn { white-space: nowrap; }
+.gymedit .addex input { padding: 8px 12px; }
+.gymedit .addex input { min-width: 0; flex: 1 1 120px; }

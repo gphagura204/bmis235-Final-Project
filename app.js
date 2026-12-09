@@ -8,18 +8,49 @@ let data = loadData();
 { const t = tidyData(data); if (autoMerge(data) || t) saveData(data); }
 
 function groupTag(g) { return '<span class="grouptag" style="--g:' + GROUPS[g].color + '">' + GROUPS[g].label + '</span>'; }
-function gymOptions(sel) { return GYMS.map(g => '<option' + (g === sel ? ' selected' : '') + '>' + g + '</option>').join(''); }
+function gymOptions(sel) { const l = gymsOf(data).slice(); if (sel && !l.includes(sel)) l.push(sel); return l.map(g => '<option' + (g === sel ? ' selected' : '') + '>' + esc(g) + '</option>').join(''); }
 function msgHTML(text, bad) { return '<p class="msg' + (bad ? ' bad' : '') + '">' + text + '</p>'; }
-function lastGymUsed() { const w = sortedWorkouts(data)[0]; return w ? w.gym : 'Regular'; }
+function lastGymUsed() { const w = sortedWorkouts(data)[0]; return w ? w.gym : mainGym(data); }
 function numOrNull(v) { const n = parseFloat(v); return isNaN(n) ? null : n; }
 
 /* =====================================================================
    LOG A WORKOUT
    ===================================================================== */
-function preferredGym() { return localStorage.getItem('liftlog.gym') || lastGymUsed(); }
-function gymSwitch(sel) {
-  return '<div class="seg" role="group" aria-label="Gym">' + GYMS.map(g =>
-    '<button type="button" data-gym="' + g + '" aria-pressed="' + (g === sel) + '">' + g + '</button>').join('') + '</div>';
+function preferredGym() { const g = localStorage.getItem('liftlog.gym'); return g && gymsOf(data).includes(g) ? g : (gymsOf(data).includes(lastGymUsed()) ? lastGymUsed() : mainGym(data)); }
+/* one button per gym; with a single gym just its name. editable adds the "Edit gyms" link */
+function gymSwitch(sel, list, editable) {
+  list = list || gymsOf(data);
+  const edit = editable ? ' <button type="button" class="linkbtn gymeditbtn" data-act="gyms">Edit gyms</button>' : '';
+  if (list.length < 2) return '<div class="gymone"><span class="gymname">' + esc(list[0] || sel) + '</span>' + edit + '</div>';
+  return '<div class="gymrow"><div class="seg" role="group" aria-label="Gym">' + list.map(g =>
+    '<button type="button" data-gym="' + esc(g) + '" aria-pressed="' + (g === sel) + '">' + esc(g) + '</button>').join('') + '</div>' + edit + '</div>';
+}
+/* add, rename, reorder and remove gyms; renaming moves every workout logged there */
+function gymEditorHTML() {
+  const list = gymsOf(data);
+  const rows = list.map((g, i) => {
+    const n = data.workouts.filter(w => w.gym === g).length;
+    return '<li><input data-gymname="' + i + '" value="' + esc(g) + '" maxlength="24" aria-label="Gym name">' +
+      '<span class="variants">' + (i === 0 ? 'Main gym · ' : '') + n + ' workout' + (n === 1 ? '' : 's') + '</span>' +
+      (i > 0 ? '<button type="button" class="linkbtn" data-act="gym-main" data-i="' + i + '">Make main</button>' : '') +
+      (list.length > 1 && !n ? '<button type="button" class="linkbtn danger" data-act="gym-del" data-i="' + i + '">Remove</button>' : '') + '</li>';
+  }).join('');
+  return '<div class="gymedit"><p class="hint">Name the gyms you train at. Different gyms have different machines, so each lift is only compared with the same gym. Your main gym gets no tag; others are tagged on the calendar.</p>' +
+    '<ul>' + rows + '</ul>' +
+    '<div class="addex"><input id="newGym" maxlength="24" placeholder="New gym name" aria-label="New gym name">' +
+    '<button type="button" class="btn ghost" data-act="gym-add">+ Add gym</button></div>' +
+    '<p class="msg" id="gymMsg" hidden></p>' +
+    '<button type="button" class="btn" data-act="gyms">Done</button></div>';
+}
+function renameGym(from, to) {
+  to = String(to || '').trim().slice(0, 24);
+  if (!to || to === from) return to ? '' : 'A gym needs a name.';
+  if (gymsOf(data).some(g => g.toLowerCase() === to.toLowerCase() && g !== from)) return 'You already have a gym called ' + to + '.';
+  data.gyms = gymsOf(data).map(g => g === from ? to : g);
+  data.workouts.forEach(w => { if (w.gym === from) w.gym = to; });
+  if (localStorage.getItem('liftlog.gym') === from) localStorage.setItem('liftlog.gym', to);
+  saveData(data);
+  return '';
 }
 
 function initLog() {
@@ -27,6 +58,8 @@ function initLog() {
   let draft = loadDraft();
   let flash = '';
   let startGym = preferredGym();
+  let gymEdit = false;
+  function gymMsg(t) { const m = document.getElementById('gymMsg'); if (m) { m.textContent = t; m.hidden = false; m.className = 'msg bad'; } }
 
   const params = new URLSearchParams(location.search);
   const editId = params.get('edit');
@@ -72,13 +105,12 @@ function initLog() {
       before += ex.sets.length;
     });
   }
-  function otherGym(g) { return g === 'Regular' ? 'College' : 'Regular'; }
 
   /* last time at this gym; if never done here, the other gym's numbers for reference only */
   function history_(name) {
     if (!name.trim()) return { last: null, ref: null };
     const last = lastPerformance(data, name, draft.gym, draft.date, draft.id);
-    const ref = last || lastPerformance(data, name, otherGym(draft.gym), draft.date, draft.id);
+    const ref = last || refPerformance(data, name, draft.gym, draft.date, draft.id);
     return { last, ref };
   }
 
@@ -132,7 +164,7 @@ function initLog() {
     }).join('');
     const recent = sortedWorkouts(data).slice(0, 5).map(w =>
       '<li><a href="calendar.html?date=' + w.date + '">' + fmtDate(w.date) + '</a> · ' + esc(dayInfo(data, w).label) +
-      (w.gym === 'College' ? ' <span class="gympill">College</span>' : '') + '</li>'
+      (isMainGym(data, w.gym) ? '' : ' ' + gymPill(data, w.gym)) + '</li>'
     ).join('');
     return flash +
       '<section class="block"><h2>Start a workout</h2>' +
@@ -140,8 +172,8 @@ function initLog() {
       (data.workouts.length ? weekGoalHTML(data) : '') +
       '<div class="row">' +
       '<label class="field">Date <input type="date" id="startDate" value="' + (startDateVal || todayISO()) + '"></label>' +
-      '<div class="field">Gym ' + gymSwitch(startGym) + '</div>' +
-      '</div>' +
+      '<div class="field">Gym ' + gymSwitch(startGym, null, true) + '</div>' +
+      '</div>' + (gymEdit ? gymEditorHTML() : '') +
       '<div class="daybtns">' + buttons +
       '<button class="daybtn plain" data-act="start" data-type="">Empty workout<small>Start from nothing</small></button></div>' +
       (data.workouts.length ? '' : '<p class="msg warn">No history yet. <a href="import.html">Import your notes</a> first so "last time" numbers show up.</p>') +
@@ -169,8 +201,8 @@ function initLog() {
       '<div class="row">' +
       '<label class="field">Date <input type="date" data-d="date" value="' + draft.date + '"></label>' +
       '<label class="field">Day <select data-d="type">' + typeOpts + '</select></label>' +
-      '<div class="field">Gym ' + gymSwitch(draft.gym) + '</div>' +
-      '</div></div>' +
+      '<div class="field">Gym ' + gymSwitch(draft.gym, null, true) + '</div>' +
+      '</div></div>' + (gymEdit ? gymEditorHTML() : '') +
       suggestHTML() +
       '<p class="hint">Today\'s targets are filled in. Tap <b>✓</b> when you hit a set, or type what you actually did. Only finished sets are saved.</p>' +
       '<datalist id="exNames">' + names + '</datalist>' +
@@ -210,8 +242,8 @@ function initLog() {
     const h = history_(ex.name);
     const isRef = !h.last && h.ref;
     let lastLine = '';
-    if (h.last) lastLine = 'Last time' + (draft.gym === 'College' ? ' at College' : '') + ': ' + fmtDate(h.last.workout.date);
-    else if (isRef) lastLine = 'First time at ' + draft.gym + '. Showing ' + h.ref.workout.gym + ' numbers from ' + fmtDate(h.ref.workout.date) + ' for reference (different machines).';
+    if (h.last) lastLine = 'Last time' + (isMainGym(data, draft.gym) ? '' : ' at ' + esc(draft.gym)) + ': ' + fmtDate(h.last.workout.date);
+    else if (isRef) lastLine = 'First time at ' + esc(draft.gym) + '. Showing ' + esc(h.ref.workout.gym) + ' numbers from ' + fmtDate(h.ref.workout.date) + ' for reference (different machines).';
     else if (ex.name.trim()) lastLine = 'First time doing this. Nothing to compare yet.';
     const refSets = h.ref ? realSets(h.ref.ex) : [];
     const rows = ex.sets.map((s, j) => {
@@ -288,8 +320,17 @@ function initLog() {
   });
 
   root.addEventListener('change', e => {
-    if (!draft) return;
     const t = e.target;
+    if (t.dataset.gymname !== undefined) {
+      const from = gymsOf(data)[+t.dataset.gymname];
+      const err = renameGym(from, t.value);
+      if (err) { t.value = from; gymMsg(err); return; }
+      const to = gymsOf(data)[+t.dataset.gymname];
+      if (startGym === from) startGym = to;
+      if (draft && draft.gym === from) { draft.gym = to; saveDraft(draft); }
+      render(); return;
+    }
+    if (!draft) return;
     if (t.classList.contains('exname')) { retarget(); saveDraft(draft); render(); return; }
     if (t.dataset.d) { draft[t.dataset.d] = t.value || (t.dataset.d === 'type' ? null : t.value); retarget(); saveDraft(draft); render(); }
   });
@@ -305,6 +346,26 @@ function initLog() {
     const b = e.target.closest('[data-act]');
     if (!b) return;
     const act = b.dataset.act;
+    if (act === 'gyms') { gymEdit = !gymEdit; render(); if (gymEdit) document.getElementById('newGym')?.focus(); return; }
+    if (act === 'gym-add') {
+      const input = document.getElementById('newGym');
+      const name = input.value.trim().slice(0, 24);
+      if (!name) { input.focus(); return; }
+      if (gymsOf(data).some(g => g.toLowerCase() === name.toLowerCase())) { gymMsg('You already have a gym called ' + name + '.'); return; }
+      data.gyms = gymsOf(data).concat(name); saveData(data); render(); return;
+    }
+    if (act === 'gym-main' || act === 'gym-del') {
+      const list = gymsOf(data).slice(); const g = list.splice(+b.dataset.i, 1)[0];
+      if (act === 'gym-main') list.unshift(g);
+      else if (data.workouts.some(w => w.gym === g)) return;
+      data.gyms = list; saveData(data);
+      if (act === 'gym-del') {
+        if (startGym === g) startGym = list[0];
+        if (draft && draft.gym === g) { draft.gym = list[0]; saveDraft(draft); }
+        if (localStorage.getItem('liftlog.gym') === g) localStorage.removeItem('liftlog.gym');
+      }
+      render(); return;
+    }
     const card = b.closest('[data-ex]');
     const i = card ? +card.dataset.ex : -1;
     if (act === 'start') {
@@ -374,7 +435,7 @@ function initLog() {
       const name = input.value.trim();
       if (!name) { input.focus(); return; }
       const c = canon(data, name);
-      const ref = lastPerformance(data, c, draft.gym, draft.date, draft.id) || lastPerformance(data, c, otherGym(draft.gym), draft.date, draft.id);
+      const ref = lastPerformance(data, c, draft.gym, draft.date, draft.id) || refPerformance(data, c, draft.gym, draft.date, draft.id);
       const n = ref ? realSets(ref.ex).length : 2;
       draft.exercises.push({ name: c, sets: Array.from({ length: n }, () => Object.assign(blankSet(), { perDB: !!(ref && realSets(ref.ex)[0].perDB) })) });
       retarget();
@@ -476,10 +537,10 @@ function initCalendar() {
       const cls = 'daycell' + (iso === today ? ' today' : '') + (iso === selected ? ' selected' : '');
       if (list) {
         const labels = list.map(w => dayInfo(data, w).label).join(' · ');
-        const college = list.some(w => w.gym === 'College');
+        const away = list.map(w => w.gym).find(g => !isMainGym(data, g));
         const color = blendColor(combinedCounts(list));
         html += '<button class="' + cls + ' has" style="--c:' + color + '" data-date="' + iso + '" aria-label="' + fmtDate(iso) + ': ' + esc(labels) + '"><span class="dnum">' + d + '</span>' +
-          '<span class="dayfill"></span><span class="dlabel">' + list.map(w => { const i = dayInfo(data, w); return esc(i.primary) + i.extras.map(x => '<span class="dplus"> + ' + esc(x) + '</span>').join(''); }).join(' · ') + '</span>' + (college ? '<span class="gympill">College</span>' : '') + '</button>';
+          '<span class="dayfill"></span><span class="dlabel">' + list.map(w => { const i = dayInfo(data, w); return esc(i.primary) + i.extras.map(x => '<span class="dplus"> + ' + esc(x) + '</span>').join(''); }).join(' · ') + '</span>' + (away ? gymPill(data, away) : '') + '</button>';
       } else html += '<div class="' + cls + '"><span class="dnum">' + d + '</span></div>';
     }
     grid.innerHTML = html;
@@ -516,7 +577,7 @@ function initCalendar() {
         (ex.warmup ? ' <span class="wnote">(' + esc(ex.warmup) + ')</span>' : '') +
         '<div class="setline">' + realSets(ex).map(setText).map(esc).join(' &nbsp;|&nbsp; ') + '</div></li>').join('');
       return '<div style="margin-bottom:18px"><h3><span class="daydot" style="background:' + blendColor(info.counts) + '"></span>' + esc(info.label) + '</h3>' +
-        '<div class="ddate">' + fmtDate(w.date, true) + (w.gym === 'College' ? ' · <span class="gympill">College</span>' : '') + (w.note ? ' · note: ' + esc(w.note) : '') + '</div>' +
+        '<div class="ddate">' + fmtDate(w.date, true) + (isMainGym(data, w.gym) ? '' : ' · ' + gymPill(data, w.gym)) + (w.note ? ' · note: ' + esc(w.note) : '') + '</div>' +
         breakdownHTML(info.counts) +
         '<ul class="exlist">' + exs + '</ul>' +
         (w.cardio ? '<p class="cardionote" title="Cardio isn\'t counted in sets or muscle balance">+ cardio · ' + esc(w.cardio) + '</p>' : '') +
@@ -813,7 +874,7 @@ function initProgress() {
   /* every exercise with its sessions per gym */
   const lifts = allExerciseNames(data).map(name => {
     const gyms = {};
-    GYMS.forEach(g => { const s = sessionsFor(data, name, g); if (s.length) gyms[g] = s; });
+    gymsOf(data).forEach(g => { const s = sessionsFor(data, name, g); if (s.length) gyms[g] = s; });
     const all = Object.values(gyms).flat();
     if (!all.length) return null;
     const latest = all.reduce((a, b) => (b.date > a.date ? b : a));
@@ -875,7 +936,7 @@ function initProgress() {
         ? 'You took ' + brk.weeks + ' weeks off this lift before ' + fmtDate(base.date) + '. Strength dips after time off, so progress counts from when you came back.'
         : 'Change in your estimated 1-rep max since your first logged session.';
     } else sub.textContent = '1 session so far';
-    if (l.latest.gym === 'College') sub.insertAdjacentHTML('beforeend', ' <span class="gympill">College</span>');
+    if (!isMainGym(data, l.latest.gym)) sub.insertAdjacentHTML('beforeend', ' ' + gymPill(data, l.latest.gym));
     const mid = document.createElement('div'); mid.className = 'lt-mid';
     mid.append(val, sparkline(sess.slice(brk ? brk.at : 0).map(s => s.e1rm)));
     btn.append(top, mid, sub);
@@ -920,7 +981,7 @@ function initProgress() {
     const gyms = Object.keys(l.gyms);
     filtersEl.innerHTML =
       '<label class="field">Exercise <select id="exPick">' + opts + '</select></label>' +
-      (gyms.length > 1 ? '<div class="field">Gym ' + gymSwitch(state.gym) + '</div>' : '') +
+      (gyms.length > 1 ? '<div class="field">Gym ' + gymSwitch(state.gym, gymsOf(data).filter(g => gyms.includes(g))) + '</div>' : '') +
       '<div class="field">Show <div class="seg" role="group" aria-label="What to chart">' +
       Object.keys(METRICS).map(k => '<button type="button" data-metric="' + k + '" aria-pressed="' + (k === state.metric) + '">' + METRICS[k].label + '</button>').join('') +
       '</div></div>' + rangeHTML();
@@ -969,7 +1030,7 @@ function initProgress() {
     h.className = 'ch-title';
     h.innerHTML = '<h3></h3><p class="ch-desc"></p>';
     h.querySelector('h3').textContent = l.name + ' · ' + M.label;
-    h.querySelector('.ch-desc').textContent = M.desc + (state.gym === 'College' ? ' College gym only.' : '') + (sess.some(s => s.sets.some(x => x.perDB)) ? ' Dumbbell weights are per hand.' : '');
+    h.querySelector('.ch-desc').textContent = M.desc + (isMainGym(data, state.gym) ? '' : ' ' + state.gym + ' only.') + (sess.some(s => s.sets.some(x => x.perDB)) ? ' Dumbbell weights are per hand.' : '');
     const tiles = document.createElement('div');
     tiles.className = 'ch-stats';
     const stat = (label, value, extra) => '<div class="stat"><b>' + value + '</b><span>' + label + '</span>' + (extra || '') + '</div>';
@@ -1121,7 +1182,7 @@ function initImport() {
   document.getElementById('readBtn').onclick = () => {
     const text = document.getElementById('notesInput').value;
     const year = parseInt(document.getElementById('yearInput').value, 10) || new Date().getFullYear();
-    const r = parseNotes(text, year);
+    const r = parseNotes(text, year, gymsOf(data));
     const out = document.getElementById('importMsg');
     if (!r.workouts.length) {
       out.innerHTML = msgHTML('I couldn\'t find any workouts. Each day needs to start with a date like "Nov 16:".', true);
@@ -1215,7 +1276,7 @@ function initImport() {
       clean.exercises.forEach(ex => registerName(data, ex.name));
       data.workouts.push(clean);
     });
-    saveData(data);
+    data.gyms = normalizeGyms(data); saveData(data);
     parsed = null;
     reviewBlock.hidden = true;
     document.getElementById('notesInput').value = '';
@@ -1360,8 +1421,10 @@ const TIPS = [
   ['[data-metric="volume"]', 'Weight × reps for every set, added up'],
   ['.daybtn:not(.plain)', 'Loads your last one of these with today\'s targets filled in'],
   ['.daybtn.plain', 'Start with no exercises and add your own'],
-  ['[data-gym="Regular"]', 'Your usual gym. Each gym is only compared with itself'],
-  ['[data-gym="College"]', 'Different machines, so College is compared only with College'],
+  ['[data-gym]', 'Different gyms have different machines, so each lift is only compared with the same gym'],
+  ['.gymeditbtn', 'Add, rename or remove your gyms'],
+  ['.gymname', 'Your gym. Add another with Edit gyms if you train somewhere else too'],
+  ['[data-act="gym-main"]', 'Your main gym gets no tag on the calendar and is picked by default'],
   ['.checkbtn', 'Mark this set done (tap again to undo)'],
   ['.usebtn', 'Copy last time\'s numbers into this set'],
   ['[data-act="up"]', 'Move earlier. Targets adjust for how tired you\'ll be'],
@@ -1412,7 +1475,7 @@ const TIPS = [
   ['.badge:not(.up):not(.down):not(.same)', 'Compared with the same set last time'],
   ['.grouptag', 'Muscle group this exercise counts toward'],
   ['.sg-count', 'Number of suggestions'],
-  ['.gympill', 'Done at College. Only compared with other College workouts'],
+  ['.gympill', 'Done at another gym. Only compared with workouts at that same gym'],
   // calendar
   ['.dplus', 'Also trained: at least 35% of that workout\'s sets'],
   ['.daydot', 'This day\'s color: a mix of the muscle groups you trained'],
