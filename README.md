@@ -11,7 +11,7 @@ A workout log built to replace logging lifts in the notes app. No account, nothi
 - `progress.html`: **Progress**. A graph per exercise (heaviest weight, estimated 1-rep max, or total volume) with a table of every session.
   It also has a **Muscle balance** body diagram: hard sets per muscle per week against the 12–20 set range from research (sources listed on the page).
 - `import.html`: **Import & Exercises**. Paste workouts from the notes app, check what it read, set muscle groups, merge names, and back up data.
-  The reader handles how notes are really written: reps without the word "reps", half reps, "till failure" (counted as RIR -1 to 0), RIR before or after the numbers, typos like "gor 8", warmup labels and cardio lines. Dates already logged are skipped, and dates later than today count as last year.
+  The reader handles how notes are really written: reps without the word "reps", half reps, "till failure" (counted as RIR -1 to 0), RIR before or after the numbers, typos like "gor 8", warmup labels and cardio lines. Dates already logged are skipped, and dates later than today count as last year unless a year is written ("Dec 24, 2025:").
 
 ## How it works
 - `core.js`: storage, the notes reader, exercise names, muscle groups and day labels.

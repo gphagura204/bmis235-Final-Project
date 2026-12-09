@@ -315,11 +315,13 @@ function parseNotes(text, year) {
     if (d && !/^set\b/i.test(line)) {
       const mon = MONTHS[d[1].slice(0, 3).toLowerCase()];
       const day = parseInt(d[2], 10);
-      const note = d[3].trim().replace(/^[:\-\s]+/, '');
+      // a year written after the date ("Dec 24, 2025:") wins
+      const yr = d[3].match(/^\s*,?\s*(20\d\d)\b/);
+      const note = d[3].replace(/^\s*,?\s*20\d\d\b/, '').trim().replace(/^[:\-\s]+/, '');
       const iso = y => y + '-' + String(mon + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0');
-      // notes run up to today, so a date that would be in the future is from last year
-      let date = iso(year);
-      if (date > today && year === +today.slice(0, 4)) date = iso(year - 1);
+      // otherwise notes run up to today, so a date that would be in the future is from last year
+      let date = iso(yr ? +yr[1] : year);
+      if (!yr && date > today && year === +today.slice(0, 4)) date = iso(year - 1);
       w = { id: uid(), date: date, gym: /college/i.test(note) ? 'College' : 'Regular', type: null, note: note, cardio: '', exercises: [] };
       workouts.push(w); ex = null; cardio = null; return;
     }
