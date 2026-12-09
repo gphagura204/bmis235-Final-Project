@@ -290,7 +290,8 @@ function parseSetBody(body) {
     v = v.replace(/^(~?-?)(\d+)\/(\d+)$/, (x, pre, a, c) => pre + fmtNum(+a / +c)).replace(/(^|[~-])\.(\d)/g, '$10.$2');
     s.rir = v;
   }
-  if (failure && !s.rir) s.rir = '0';
+  // "till failure" means 0 or -1 reps in reserve, written the way the notes write it
+  if (failure && !s.rir) s.rir = '-1-0';
   s.comment = notes.join(', ');
   const missing = [];
   if (s.weight == null) missing.push('weight');
@@ -592,7 +593,11 @@ function tidyData(data) {
   });
   (data.autoMerged || []).forEach(m => { m.from = t(m.from); m.to = t(m.to); });
   (data.keepApart || []).forEach(p => { p[0] = t(p[0]); p[1] = t(p[1]); });
-  data.workouts.forEach(w => w.exercises.forEach(ex => { ex.name = t(ex.name); }));
+  data.workouts.forEach(w => w.exercises.forEach(ex => {
+    ex.name = t(ex.name);
+    // sets imported as "till failure" before it meant 0 to -1 RIR
+    ex.sets.forEach(x => { if (/till failure|finisher/.test(x.comment || '') && x.rir === '0') { x.rir = '-1-0'; changed = true; } });
+  }));
   return changed;
 }
 

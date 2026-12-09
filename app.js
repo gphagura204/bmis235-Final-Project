@@ -511,7 +511,7 @@ function initCalendar() {
         '<div class="dgym" style="font-size:14px">' + fmtDate(w.date, true) + (w.gym === 'College' ? ' · <span class="gympill">College</span>' : '') + (w.note ? ' · note: ' + esc(w.note) : '') + '</div>' +
         breakdownHTML(info.counts) +
         '<ul class="exlist">' + exs + '</ul>' +
-        (w.cardio ? '<p class="dgym" style="margin:0 0 10px">Cardio: ' + esc(w.cardio) + '</p>' : '') +
+        (w.cardio ? '<p class="cardionote" title="Cardio isn\'t counted in sets or muscle balance">+ cardio · ' + esc(w.cardio) + '</p>' : '') +
         '<div class="actions"><a class="btn small" href="log.html?edit=' + w.id + '">Edit</a>' +
         '<button class="btn ghost small copybtn" data-copy="' + w.id + '" title="Copy in notes format">Copy</button>' +
         '<button class="btn danger small" data-del="' + w.id + '">Delete</button></div></div>';
