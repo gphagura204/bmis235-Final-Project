@@ -494,7 +494,28 @@ const CARDIO = /^(treadmill|incline walk|walk(ing)?|run(ning)?|jog(ging)?|bike|c
 function parseNotes(text, year, gyms) {
   gyms = gyms && gyms.length ? gyms : ['Regular'];
   const others = gyms.slice(1).sort((a, b) => b.length - a.length);
-  const gymFromNote = note => { const n = note.toLowerCase(); return others.find(g => n.includes(g.toLowerCase())) || (/college/i.test(note) ? 'College' : gyms[0]); };
+  // a gym named after the date ("Nov 16: College", "@ Gold's", "at the Y", "LA Fitness") files the
+  // workout there; anything else ("+ back", "LIGHT", "(Solo)") is just a note and stays at the main gym
+  const NOT_GYM = /^(?:the|my|chest|back|legs?|upper|lower|arms?|shoulders?|push|pull|full body|light|heavy|solo|deload|day|and|with|\W)+$/i;
+  const tidyGym = raw => {
+    let g = String(raw || '').split(/\s+(?:and|with|for)\s+|[+(),;:/]|\s-\s/i)[0].replace(/^the\s+/i, '').replace(/[.\s'’-]+$/, '').trim().slice(0, 24);
+    if (/^y$/i.test(g)) g = 'YMCA';
+    if (!g || g.length < 2 || NOT_GYM.test(g) || /^(?:my |the )?gym$/i.test(g)) return '';
+    if (g === g.toLowerCase()) g = g.replace(/\b[a-z]/g, c => c.toUpperCase());
+    return gyms.find(x => x.toLowerCase() === g.toLowerCase()) || g;
+  };
+  const gymFromNote = note => {
+    const n = note.toLowerCase();
+    const known = others.find(g => n.includes(g.toLowerCase()));
+    if (known) return known;
+    if (gyms[0] && n.includes(gyms[0].toLowerCase()) && gyms[0] !== 'Regular') return gyms[0];
+    if (/\bcollege\b/i.test(note)) return 'College';
+    const hint = note.match(/(?:@\s*|\bat\s+)([A-Za-z0-9'’&. -]{2,40})/i) ||
+      note.match(/((?:[A-Za-z0-9'’&.]+\s+){0,3}(?:gym|fitness|ymca|rec center|athletic club|health club))\b/i) ||
+      note.match(/\b(ymca|the y)\b/i);
+    const g = hint ? tidyGym(hint[1]) : '';
+    return g || gyms[0];
+  };
   const workouts = [], problems = [];
   const lines = String(text).replace(/\r/g, '').replace(DATE_MIDLINE, '\n$&').split('\n');
   const today = todayISO();

@@ -1195,7 +1195,9 @@ function initImport() {
     r.workouts.sort((a, b) => a.date.localeCompare(b.date));
     parsed = r;
     const flagged = r.workouts.reduce((n, w) => n + w.exercises.reduce((k, ex) => k + ex.sets.filter(s => s.flag).length, 0), 0);
-    out.innerHTML = msgHTML('Found ' + r.workouts.length + ' workouts' + (flagged ? ', with ' + flagged + ' set' + (flagged > 1 ? 's' : '') + ' to check' : '') + '. Look them over below, then save.');
+    const atGym = {}; r.workouts.forEach(w => { atGym[w.gym] = (atGym[w.gym] || 0) + 1; });
+    const gymNote = Object.keys(atGym).length > 1 ? ' Gyms: ' + Object.entries(atGym).map(([g, n]) => esc(g) + ' (' + n + ')').join(', ') + '. Notes that don\'t name a gym go to ' + esc(gymsOf(data)[0]) + '; change any below.' : '';
+    out.innerHTML = msgHTML('Found ' + r.workouts.length + ' workouts' + (flagged ? ', with ' + flagged + ' set' + (flagged > 1 ? 's' : '') + ' to check' : '') + '. Look them over below, then save.' + gymNote);
     renderReview();
     reviewBlock.hidden = false;
     reviewBlock.scrollIntoView({ behavior: 'smooth' });
