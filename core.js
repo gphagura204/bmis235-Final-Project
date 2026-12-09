@@ -401,7 +401,8 @@ function compareSet(weight, reps, last) {
    Research basis (see progress.html "How this works"):
    - count HARD sets per muscle per week (Schoenfeld 2017; Baz-Valle 2022)
    - a muscle that only assists counts as half a set (Pelland et al. 2024 preprint)
-   - zones: under 12 / 12-20 / over 20 weekly sets (Baz-Valle et al. 2022) */
+   - zones follow the groups in Schoenfeld et al. 2017: under 5 / 5-9 / 10+ weekly sets all
+     grow muscle, more grows more; past ~20 the extra gain is small (Baz-Valle 2022; Pelland 2024) */
 const MUSCLES = {
   chest:      { name: 'Chest' },
   shoulders:  { name: 'Shoulders' },
@@ -421,7 +422,8 @@ const MUSCLE_GROUP = {
   chest: 'chest', shoulders: 'shoulders', back: 'back', biceps: 'arms', triceps: 'arms', forearms: 'arms',
   abs: 'other', quads: 'legs', hamstrings: 'legs', glutes: 'legs', calves: 'legs'
 };
-const VOLUME_LOW = 12, VOLUME_HIGH = 20;
+/* weekly hard sets: under 5 low, 5-9 solid, 10-20 high (most growth), over 20 very high */
+const VOLUME_SOLID = 5, VOLUME_LOW = 10, VOLUME_HIGH = 20;
 
 /* ---------- matching a typed name to the exercise database ----------
    Both sides are reduced to the same words ("DB" = dumbbell, "pull-ups" = pullup,
@@ -745,7 +747,8 @@ function muscleVolume(data, from, to) {
 }
 function volumeZone(sets) {
   if (sets <= 0) return 'none';
-  if (sets < VOLUME_LOW) return 'under';
+  if (sets < VOLUME_SOLID) return 'under';
+  if (sets < VOLUME_LOW) return 'solid';
   if (sets <= VOLUME_HIGH) return 'good';
   return 'over';
 }
@@ -891,21 +894,21 @@ function suggestExercises(data, plan) {
     used.add(alt.name);
     out.push({ kind: 'swap', index: i, from: name, name: alt.name, known: alt.known, why: name + ' hasn\'t improved in ' + st.sessions + ' sessions. A different exercise for the same muscle can get you moving again.' });
   });
-  // muscles short of 12 hard sets this week
-  muscles.map(m => ({ m, have: vol[m] })).filter(x => x.have < VOLUME_LOW - 2)
+  // muscles in the low zone (under 5 hard sets) this week
+  muscles.map(m => ({ m, have: vol[m] })).filter(x => x.have < VOLUME_SOLID)
     .sort((a, b) => a.have - b.have)
     .forEach(({ m, have }) => {
       if (out.length >= 4) return;
       const already = plan.exercises.findIndex(e => mainMuscle(data, e.name) === m);
       if (already >= 0) {
         const nm = canon(data, plan.exercises[already].name);
-        out.push({ kind: 'set', index: already, muscle: m, name: nm, known: true, why: MUSCLES[m].name + ': ' + fmtNum(Math.round(have * 2) / 2) + ' of 12+ hard sets in the past 7 days, counting today\'s plan.' });
+        out.push({ kind: 'set', index: already, muscle: m, name: nm, known: true, why: MUSCLES[m].name + ': ' + fmtNum(Math.round(have * 2) / 2) + ' hard sets in the past 7 days, counting today\'s plan. 5+ keeps it growing.' });
         return;
       }
       const alt = pick(m);
       if (!alt) return;
       used.add(alt.name);
-      out.push({ kind: 'add', muscle: m, name: alt.name, known: alt.known, why: MUSCLES[m].name + ': ' + fmtNum(Math.round(have * 2) / 2) + ' of 12+ hard sets in the past 7 days, counting today\'s plan.' });
+      out.push({ kind: 'add', muscle: m, name: alt.name, known: alt.known, why: MUSCLES[m].name + ': ' + fmtNum(Math.round(have * 2) / 2) + ' hard sets in the past 7 days, counting today\'s plan. 5+ keeps it growing.' });
     });
   return out.slice(0, 4);
 }

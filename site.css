@@ -354,7 +354,7 @@ footer { margin-top: 30px; border-top: 1px solid var(--line); color: var(--muted
 }
 
 /* ---------- muscle balance body diagram ---------- */
-#balanceBlock { --z-none: #364056; --z-under: #ffc65c; --z-good: #4ade80; --z-over: #ff6b6b; }
+#balanceBlock { --z-none: #364056; --z-under: #ffc65c; --z-solid: #2f9e62; --z-good: #4ade80; --z-over: #ff6b6b; }
 .bal-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
 .bal-head .lead { margin-bottom: 10px; }
 .bal-controls { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
@@ -518,3 +518,11 @@ table.sets td.setbtns { white-space: nowrap; }
 
 /* cardio: a quiet one-liner under the day's lifts, kept out of all the lifting numbers */
 .cardionote { margin: -4px 0 10px; font-size: 12px; color: var(--muted, #8a8f98); opacity: .8; }
+
+/* "solid" zone: 5-9 weekly sets, normal steady training */
+.t-solid { color: var(--z-solid); }
+.bodysvg .mus.z-solid { fill: var(--z-solid); filter: drop-shadow(0 0 3px rgba(47, 158, 98, .4)); }
+.z-solid .mbar .fill { background: var(--z-solid); }
+.z-solid .mstat { color: var(--z-solid); }
+.zk.z-solid i { background: var(--z-solid); }
+.mbar .band.soft { opacity: .45; }

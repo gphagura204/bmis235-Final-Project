@@ -595,7 +595,7 @@ function sparkline(values) {
 /* =======================================================
    PROGRESS: muscle balance body diagram
    ======================================================= */
-const ZONE_LABEL = { none: 'Not trained', under: '▼ Under', good: '✓ In range', over: '▲ Over' };
+const ZONE_LABEL = { none: 'Not trained', under: '▼ Low', solid: '✓ Solid', good: '✓ High', over: '▲ Very high' };
 /* Anatomical front & back figure. Each part is a list of points on the
    figure's left side, drawn as a smooth closed curve and mirrored to the right. */
 function smoothPath(pts) {
@@ -690,9 +690,10 @@ function initBalance() {
 
     const n = z => MUSCLE_ORDER.filter(m => zones[m] === z).length;
     const parts = [];
-    if (n('good')) parts.push('<b class="t-good">' + n('good') + ' in range</b>');
-    if (n('under')) parts.push('<b class="t-under">' + n('under') + ' under</b>');
-    if (n('over')) parts.push('<b class="t-over">' + n('over') + ' over</b>');
+    if (n('over')) parts.push('<b class="t-over">' + n('over') + ' very high</b>');
+    if (n('good')) parts.push('<b class="t-good">' + n('good') + ' high</b>');
+    if (n('solid')) parts.push('<b class="t-solid">' + n('solid') + ' solid</b>');
+    if (n('under')) parts.push('<b class="t-under">' + n('under') + ' low</b>');
     if (n('none')) parts.push('<b class="t-none">' + n('none') + ' not trained</b>');
     const inProgress = state.span === 1 && state.week === thisWeek ? ' <span class="muted">This week isn\'t over yet.</span>' : '';
     document.getElementById('balSummary').innerHTML = (n('none') === MUSCLE_ORDER.length
@@ -706,11 +707,11 @@ function initBalance() {
 
     const MAX = 30;
     document.getElementById('muscleList').innerHTML =
-      '<div class="mrow mscale" aria-hidden="true"><span></span><span class="mbar-axis"><i style="left:' + (VOLUME_LOW / MAX * 100) + '%">12</i><i style="left:' + (VOLUME_HIGH / MAX * 100) + '%">20</i></span><span></span><span></span></div>' +
+      '<div class="mrow mscale" aria-hidden="true"><span></span><span class="mbar-axis"><i style="left:' + (VOLUME_SOLID / MAX * 100) + '%">5</i><i style="left:' + (VOLUME_LOW / MAX * 100) + '%">10</i><i style="left:' + (VOLUME_HIGH / MAX * 100) + '%">20</i></span><span></span><span></span></div>' +
       MUSCLE_ORDER.map(m => {
         return '<div class="mrow z-' + zones[m] + '" data-m="' + m + '" tabindex="0">' +
           '<span class="mname">' + MUSCLES[m].name + '</span>' +
-          '<span class="mbar"><i class="band" style="left:' + (VOLUME_LOW / MAX * 100) + '%;width:' + ((VOLUME_HIGH - VOLUME_LOW) / MAX * 100) + '%"></i>' +
+          '<span class="mbar"><i class="band soft" style="left:' + (VOLUME_SOLID / MAX * 100) + '%;width:' + ((VOLUME_LOW - VOLUME_SOLID) / MAX * 100) + '%"></i><i class="band" style="left:' + (VOLUME_LOW / MAX * 100) + '%;width:' + ((VOLUME_HIGH - VOLUME_LOW) / MAX * 100) + '%"></i>' +
           '<i class="fill" style="width:' + (Math.min(v[m], MAX) / MAX * 100) + '%"></i></span>' +
           '<span class="mval">' + fmtNum(v[m]) + '</span>' +
           '<span class="mstat">' + ZONE_LABEL[zones[m]] + '</span></div>';
