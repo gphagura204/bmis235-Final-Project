@@ -416,3 +416,5 @@ details.howto li b { color: var(--text); }
 .mwarn { color: var(--warn); font-weight: 700; font-size: 13px; }
 .mnote { color: var(--faint); font-size: 13px; }
 tr.unknown td { background: var(--warn-bg); }
+
+.dplus { font-weight: 500; color: var(--muted); font-size: .92em; }

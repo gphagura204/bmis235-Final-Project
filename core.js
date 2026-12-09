@@ -122,7 +122,11 @@ function dayInfo(data, w) {
     else if (ch > 0 && bk > 0 && Math.min(ch, bk) / Math.max(ch, bk) >= 0.5) { primary = 'Upper'; covered = ['chest', 'back']; }
     else { primary = ch >= bk ? 'Chest' : 'Back'; covered = [primary.toLowerCase()]; }
   }
-  const extras = ['chest', 'back', 'legs'].filter(g => !covered.includes(g) && c[g] > 0).map(g => GROUPS[g].label);
+  // anything else only gets a "+" if it's a real chunk of the workout (35% of sets or more)
+  const total = GROUP_ORDER.reduce((t, g) => t + c[g], 0) || 1;
+  const extras = ['chest', 'back', 'legs', 'shoulders', 'arms']
+    .filter(g => !covered.includes(g) && GROUPS[g].label !== primary && c[g] / total >= 0.35)
+    .map(g => GROUPS[g].label);
   return { primary, extras, label: [primary, ...extras].join(' + '), counts: c };
 }
 

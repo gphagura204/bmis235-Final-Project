@@ -390,7 +390,7 @@ function initCalendar() {
         const college = list.some(w => w.gym === 'College');
         const color = blendColor(combinedCounts(list));
         html += '<button class="' + cls + ' has" style="--c:' + color + '" data-date="' + iso + '" aria-label="' + fmtDate(iso) + ': ' + esc(labels) + '"><span class="dnum">' + d + '</span>' +
-          '<span class="dayfill"></span><span class="dlabel">' + esc(labels) + '</span>' + (college ? '<span class="gympill">College</span>' : '') + '</button>';
+          '<span class="dayfill"></span><span class="dlabel">' + list.map(w => { const i = dayInfo(data, w); return esc(i.primary) + i.extras.map(x => '<span class="dplus"> + ' + esc(x) + '</span>').join(''); }).join(' · ') + '</span>' + (college ? '<span class="gympill">College</span>' : '') + '</button>';
       } else html += '<div class="' + cls + '"><span class="dnum">' + d + '</span></div>';
     }
     grid.innerHTML = html;
@@ -407,9 +407,9 @@ function initCalendar() {
       '<div class="stat"><b>' + lastWeek + '</b><span>in the last 7 days</span></div>' +
       '<div class="stat"><b>' + data.workouts.length + '</b><span>workouts logged in total</span></div>';
     const z = { chest: 0, back: 0, legs: 0, shoulders: 0, arms: 0, other: 0 };
-    const key = [['Chest', { chest: 1 }], ['Back', { back: 1 }], ['Legs', { legs: 1 }], ['Chest + Back', { chest: 1, back: 1 }], ['Chest + Legs', { chest: 1, legs: 1 }], ['Back + Legs', { back: 1, legs: 1 }], ['All three', { chest: 1, back: 1, legs: 1 }], ['Arms / shoulders only', { arms: 1 }]];
+    const key = [['Chest', { chest: 1 }], ['Back', { back: 1 }], ['Legs', { legs: 1 }], ['Upper', { chest: 1, back: 1 }]];
     document.getElementById('legend').innerHTML = key.map(([n, c]) => '<span><i style="background:' + blendColor(Object.assign({}, z, c)) + '"></i>' + n + '</span>').join('') +
-      '<span class="dgym">Each day mixes like paint: chest is red, back is blue, legs are yellow, in proportion to your sets. Click a day for the full breakdown.</span>';
+      '<span class="dgym">Mixed days blend like paint. Click a day for the breakdown.</span>';
     renderDetail();
   }
 
@@ -553,7 +553,7 @@ function initBalance() {
   const today = todayISO();
   const latest = data.workouts.map(w => w.date).sort().pop();
   const thisWeek = weekStart(today);
-  const state = { week: weekStart(latest > today ? today : latest), span: 1, hover: null };
+  const state = { week: weekStart(latest > today ? today : latest), span: 4, hover: null };
 
   const fmtShort = iso => { const d = new Date(iso + 'T12:00:00'); return MONTH_NAMES[d.getMonth()].slice(0, 3) + ' ' + d.getDate(); };
 
