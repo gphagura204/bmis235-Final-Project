@@ -458,3 +458,12 @@ tr.unknown td { background: var(--warn-bg); }
   .groupchips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .groupchips button { white-space: nowrap; flex-shrink: 0; padding: 6px 11px; }
 }
+
+/* automatic same-exercise merges */
+.automerge { border: 1px solid var(--line-2); background: var(--surface-2); border-radius: 12px; padding: 12px 16px; margin-bottom: 16px; font-size: 14px; color: var(--muted); }
+.automerge p { margin: 0 0 6px; }
+.automerge ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.automerge li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--text); }
+.automerge .btn.small { padding: 3px 10px; font-size: 12.5px; }
+.chart .gapline { stroke-dasharray: 3 6; opacity: .55; }
+.chart .gaplabel { fill: var(--faint); font-style: italic; }

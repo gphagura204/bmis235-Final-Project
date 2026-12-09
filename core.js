@@ -40,11 +40,11 @@ function fmtDate(iso, withYear) {
 function loadData() {
   try {
     const d = JSON.parse(localStorage.getItem(STORE_KEY));
-    if (d && Array.isArray(d.workouts)) return { workouts: d.workouts, aliases: d.aliases || {}, muscles: d.muscles || {}, targets: d.targets || {} };
+    if (d && Array.isArray(d.workouts)) return { workouts: d.workouts, aliases: d.aliases || {}, muscles: d.muscles || {}, targets: d.targets || {}, autoMerged: d.autoMerged || [], keepApart: d.keepApart || [] };
   } catch (e) { /* fall through to empty */ }
-  return { workouts: [], aliases: {}, muscles: {}, targets: {} };
+  return { workouts: [], aliases: {}, muscles: {}, targets: {}, autoMerged: [], keepApart: [] };
 }
-function saveData(data) { localStorage.setItem(STORE_KEY, JSON.stringify(data)); }
+function saveData(data) { if (typeof autoMerge === 'function') autoMerge(data); localStorage.setItem(STORE_KEY, JSON.stringify(data)); }
 function loadDraft() { try { return JSON.parse(localStorage.getItem(DRAFT_KEY)); } catch (e) { return null; } }
 function saveDraft(d) { if (d) localStorage.setItem(DRAFT_KEY, JSON.stringify(d)); else localStorage.removeItem(DRAFT_KEY); }
 function sortedWorkouts(data) { return data.workouts.slice().sort((a, b) => b.date.localeCompare(a.date)); }
@@ -367,9 +367,9 @@ function dbIndex() {
   const db = (typeof EXERCISE_DB !== 'undefined') ? EXERCISE_DB
     : (typeof require !== 'undefined' ? require('./exercises.js').EXERCISE_DB : []);
   DB_INDEX = [];
-  db.forEach(e => {
+  db.forEach((e, fam) => {
     const group = e.group || groupOfMap(e.muscles);
-    e.names.forEach(n => DB_INDEX.push({ words: [...new Set(exWords(n))], name: n, muscles: e.muscles, group }));
+    e.names.forEach(n => DB_INDEX.push({ words: [...new Set(exWords(n))], name: n, muscles: e.muscles, group, fam }));
   });
   return DB_INDEX;
 }
@@ -475,7 +475,7 @@ function lookupExercise(name) {
     if (!e.words.length || !e.words.every(w => have.has(w))) return;
     if (!best || e.words.length > best.words.length) best = e;
   });
-  if (best) return (LOOKUP_CACHE[key] = { name: best.name, muscles: best.muscles, group: best.group, guessed: false });
+  if (best) return (LOOKUP_CACHE[key] = { name: best.name, muscles: best.muscles, group: best.group, fam: best.fam, guessed: false });
   // prediction: score shared words, penalize words the typed name doesn't have
   let top = null, topScore = 0;
   dbIndex().forEach(e => {
@@ -613,4 +613,71 @@ function sessionsFor(data, name, gym) {
 }
 
 /* Node test hook */
-if (typeof module !== 'undefined') module.exports = { __oklch: hexToOklch, __hex: oklchToHex, readName, muscleInfo, lookupExercise, exWords, MUSCLE_GROUP, musclesOf, hardSets, muscleVolume, volumeZone, weekStart, MUSCLE_ORDER, blendColor, GROUPS, FULL_BODY_COLOR, parseNotes, dayInfo, nameKey, canon, registerName, guessMuscle, compareSet, setText };
+/* ---------- spotting the same exercise written two ways ----------
+   "Incline DB Press" and "Incline DB Bench" are the same lift. Two names are
+   merged automatically when all of these hold:
+   - both match the same exercise in the built-in list (not just a guess),
+   - they don't disagree on equipment, angle, grip or side (a name that leaves
+     one out, like "Close Grip Rows" vs "Cable Close Grip Rows", is fine),
+   - they were never both done in the same workout,
+   - the weights are similar (within about a third), compared at the same gym when possible.
+   Each merge is listed on the Exercises page with an undo. */
+const MOD_WORDS = new Set(['dumbbell', 'barbell', 'smith', 'cable', 'machine', 'ez', 'kettlebell', 'band', 'bodyweight',
+  'incline', 'decline', 'flat', 'wide', 'close', 'neutral', 'reverse', 'single', 'seated', 'standing', 'lying',
+  'hammer', 'preacher', 'front', 'rear', 'sumo', 'romanian', 'pause', 'deficit', 'bulgarian', 'goblet', 'overhead',
+  'behind', 'low', 'high', 'landmine', 'trap', 'hex', 'chest', 'supported']);
+function autoMerge(data) {
+  if (!data.autoMerged) data.autoMerged = [];
+  if (!data.keepApart) data.keepApart = [];
+  const info = {};
+  data.workouts.forEach(w => w.exercises.forEach(ex => {
+    const n = canon(data, ex.name);
+    const it = info[n] || (info[n] = { n, days: new Set(), w: {}, sessions: 0 });
+    it.days.add(w.date); it.sessions++;
+    const top = Math.max(0, ...ex.sets.map(s => +s.weight || 0));
+    if (top) (it.w[w.gym || 'Regular'] = it.w[w.gym || 'Regular'] || []).push(top);
+  }));
+  const med = a => { const b = a.slice().sort((x, y) => x - y); return b[Math.floor(b.length / 2)]; };
+  const list = Object.values(info).map(it => {
+    const hit = lookupExercise(it.n);
+    return Object.assign(it, { fam: hit && !hit.guessed ? hit.fam : null, mods: new Set(readName(it.n).filter(x => MOD_WORDS.has(x))) });
+  }).filter(it => it.fam != null);
+  const subset = (a, b) => [...a].every(x => b.has(x));
+  const apart = (a, b) => data.keepApart.some(p => (p[0] === a && p[1] === b) || (p[0] === b && p[1] === a));
+  const similar = (a, b) => {
+    const gyms = Object.keys(a.w).filter(g => b.w[g]);
+    const pick = x => gyms.length ? x.w[gyms[0]] : Object.values(x.w).flat();
+    const wa = pick(a), wb = pick(b);
+    if (!wa.length || !wb.length) return true;
+    const x = med(wa), y = med(wb);
+    return Math.max(x, y) / Math.min(x, y) <= 1.35;
+  };
+  let changed = false;
+  for (const a of list) for (const b of list) {
+    if (a === b || a.gone || b.gone || a.fam !== b.fam) continue;
+    if (!(subset(a.mods, b.mods) || subset(b.mods, a.mods))) continue;
+    if ([...a.days].some(d => b.days.has(d)) || apart(a.n, b.n) || !similar(a, b)) continue;
+    const last = x => [...x.days].sort().pop();
+    const [to, from] = b.sessions > a.sessions || (b.sessions === a.sessions && last(b) > last(a)) ? [b, a] : [a, b];
+    const keys = [];
+    for (const k in data.aliases) if (data.aliases[k] === from.n) { data.aliases[k] = to.n; keys.push(k); }
+    const own = nameKey(from.n);
+    if (!keys.includes(own)) { data.aliases[own] = to.n; keys.push(own); }
+    if (data.muscles[from.n] && !data.muscles[to.n]) data.muscles[to.n] = data.muscles[from.n];
+    delete data.muscles[from.n]; if (data.targets) delete data.targets[from.n];
+    data.autoMerged.push({ from: from.n, to: to.n, keys });
+    from.days.forEach(d => to.days.add(d)); to.sessions += from.sessions;
+    Object.entries(from.w).forEach(([g, ws]) => (to.w[g] = (to.w[g] || []).concat(ws)));
+    from.gone = true; changed = true;
+  }
+  return changed;
+}
+function undoAutoMerge(data, i) {
+  const m = data.autoMerged[i];
+  if (!m) return;
+  m.keys.forEach(k => { if (data.aliases[k] === m.to) data.aliases[k] = m.from; });
+  data.keepApart.push([m.from, m.to]);
+  data.autoMerged.splice(i, 1);
+}
+
+if (typeof module !== 'undefined') module.exports = { autoMerge, undoAutoMerge, __oklch: hexToOklch, __hex: oklchToHex, readName, muscleInfo, lookupExercise, exWords, MUSCLE_GROUP, musclesOf, hardSets, muscleVolume, volumeZone, weekStart, MUSCLE_ORDER, blendColor, GROUPS, FULL_BODY_COLOR, parseNotes, dayInfo, nameKey, canon, registerName, guessMuscle, compareSet, setText };

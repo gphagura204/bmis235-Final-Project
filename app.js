@@ -5,6 +5,7 @@
    ===================================================================== */
 
 let data = loadData();
+if (autoMerge(data)) saveData(data);
 
 function groupTag(g) { return '<span class="grouptag" style="--g:' + GROUPS[g].color + '">' + GROUPS[g].label + '</span>'; }
 function gymOptions(sel) { return GYMS.map(g => '<option' + (g === sel ? ' selected' : '') + '>' + g + '</option>').join(''); }
@@ -650,6 +651,18 @@ function initBalance() {
   render();
 }
 
+/* A long gap (6+ weeks) between sessions is a break: strength dips after time off,
+   so progress is measured from where you came back, not from before the break. */
+const BREAK_DAYS = 42;
+const daysBetween = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000);
+function lastBreak(sess) {
+  for (let i = sess.length - 1; i > 0; i--) {
+    const gap = daysBetween(sess[i - 1].date, sess[i].date);
+    if (gap >= BREAK_DAYS) return { at: i, weeks: Math.round(gap / 7) };
+  }
+  return null;
+}
+
 function initProgress() {
   initBalance();
   const tilesEl = document.getElementById('tiles');
@@ -704,17 +717,21 @@ function initProgress() {
     top.appendChild(nm);
     const val = document.createElement('div'); val.className = 'lt-val'; val.textContent = setText(last.best).split(' · ')[0];
     const sub = document.createElement('div'); sub.className = 'lt-sub';
-    if (sess.length > 1) {
-      const d = last.e1rm - first.e1rm;
+    const brk = lastBreak(sess);
+    const base = brk ? sess[brk.at] : first;
+    if (brk && brk.at === sess.length - 1) {
+      sub.textContent = 'Back after a ' + brk.weeks + '-week break';
+    } else if (sess.length > 1) {
+      const d = last.e1rm - base.e1rm;
       const delta = document.createElement('span');
       delta.className = 'delta ' + (d > 0 ? 'up' : d < 0 ? 'down' : 'flat');
       delta.textContent = (d > 0 ? '▲ +' : d < 0 ? '▼ −' : '■ ') + fmtVal(Math.abs(d)) + ' lb';
       sub.appendChild(delta);
-      sub.appendChild(document.createTextNode(' est. max since ' + fmtDate(first.date)));
+      sub.appendChild(document.createTextNode(brk ? ' since your break ended ' + fmtDate(base.date) : ' est. max since ' + fmtDate(first.date)));
     } else sub.textContent = '1 session so far';
     if (l.latest.gym === 'College') sub.insertAdjacentHTML('beforeend', ' <span class="gympill">College</span>');
     const mid = document.createElement('div'); mid.className = 'lt-mid';
-    mid.append(val, sparkline(sess.map(s => s.e1rm)));
+    mid.append(val, sparkline(sess.slice(brk ? brk.at : 0).map(s => s.e1rm)));
     btn.append(top, mid, sub);
     return btn;
   }
@@ -779,7 +796,8 @@ function initProgress() {
     const M = METRICS[state.metric];
     const vals = sess.map(s => s[state.metric]);
     const first = vals[0], last = vals[vals.length - 1], best = Math.max(...vals);
-    const d = last - first;
+    const brk = lastBreak(sess);
+    const d = last - (brk ? vals[brk.at] : first);
     headEl.innerHTML = '';
     const h = document.createElement('div');
     h.className = 'ch-title';
@@ -791,7 +809,9 @@ function initProgress() {
     const stat = (label, value, extra) => '<div class="stat"><b>' + value + '</b><span>' + label + '</span>' + (extra || '') + '</div>';
     tiles.innerHTML = stat('latest (' + fmtDate(sess[sess.length - 1].date) + ')', fmtVal(last) + ' lb') +
       stat('best', fmtVal(best) + ' lb') +
-      stat('change since ' + fmtDate(sess[0].date), sess.length > 1 ? '<span class="delta ' + (d > 0 ? 'up' : d < 0 ? 'down' : 'flat') + '">' + (d > 0 ? '▲ +' : d < 0 ? '▼ −' : '■ ') + fmtVal(Math.abs(d)) + ' lb</span>' : '—') +
+      (brk && brk.at === sess.length - 1
+        ? stat('back after a break', brk.weeks + ' weeks off')
+        : stat(brk ? 'change since your break (' + fmtDate(sess[brk.at].date) + ')' : 'change since ' + fmtDate(sess[0].date), sess.length > 1 ? '<span class="delta ' + (d > 0 ? 'up' : d < 0 ? 'down' : 'flat') + '">' + (d > 0 ? '▲ +' : d < 0 ? '▼ −' : '■ ') + fmtVal(Math.abs(d)) + ' lb</span>' : '—')) +
       stat('sessions', sess.length);
     headEl.append(h, tiles);
 
@@ -828,7 +848,19 @@ function initProgress() {
     // area wash + line
     const pts = sess.map(s => [X(s.date), Y(s[state.metric])]);
     svgEl('path', { d: 'M' + pts.map(p => p.join(',')).join('L') + 'L' + pts[pts.length - 1][0] + ',' + Y(y0) + 'L' + pts[0][0] + ',' + Y(y0) + 'Z', class: 'area' }, svg);
-    svgEl('polyline', { points: pts.map(p => p.join(',')).join(' '), class: 'line' }, svg);
+    // solid line between sessions; a dashed one across a long break
+    let run = [pts[0]];
+    for (let i = 1; i < pts.length; i++) {
+      const gap = daysBetween(sess[i - 1].date, sess[i].date);
+      if (gap >= BREAK_DAYS) {
+        if (run.length > 1) svgEl('polyline', { points: run.map(p => p.join(',')).join(' '), class: 'line' }, svg);
+        svgEl('line', { x1: pts[i - 1][0], y1: pts[i - 1][1], x2: pts[i][0], y2: pts[i][1], class: 'line gapline' }, svg);
+        const lb = svgEl('text', { x: (pts[i - 1][0] + pts[i][0]) / 2, y: pad.t + 12, 'text-anchor': 'middle', class: 'axis gaplabel' }, svg);
+        lb.textContent = Math.round(gap / 7) + '-week break';
+        run = [pts[i]];
+      } else run.push(pts[i]);
+    }
+    if (run.length > 1) svgEl('polyline', { points: run.map(p => p.join(',')).join(' '), class: 'line' }, svg);
     // crosshair (hidden until hover)
     const cross = svgEl('line', { y1: pad.t, y2: H - pad.b, class: 'cross', visibility: 'hidden' }, svg);
     // points
@@ -887,14 +919,15 @@ function initProgress() {
   function renderTable(sess) {
     const rows = sess.slice().reverse().map((s, i, arr) => {
       const prev = arr[i + 1];
-      const d = prev ? s[state.metric] - prev[state.metric] : null;
+      const gap = prev ? daysBetween(prev.date, s.date) : 0;
+      const d = prev && gap < BREAK_DAYS ? s[state.metric] - prev[state.metric] : null;
       return '<tr><td>' + fmtDate(s.date, true) + '</td>' +
         '<td class="mono setscol">' + esc(s.sets.map(x => setText(x).split(' · ')[0]).join(', ')) + '</td>' +
         '<td class="mono">' + esc(setText(s.best)) + '</td>' +
         '<td class="mono num">' + fmtVal(s.heaviest) + '</td>' +
         '<td class="mono num">' + fmtVal(s.e1rm) + '</td>' +
         '<td class="mono num">' + fmtVal(s.volume) + '</td>' +
-        '<td class="num">' + (d == null ? '<span class="dim">first</span>' : '<span class="delta ' + (d > 0 ? 'up' : d < 0 ? 'down' : 'flat') + '">' + (d > 0 ? '▲ +' : d < 0 ? '▼ −' : '■ ') + fmtVal(Math.abs(d)) + '</span>') + '</td></tr>';
+        '<td class="num">' + (d == null ? '<span class="dim">' + (prev ? 'after ' + Math.round(gap / 7) + '-week break' : 'first') + '</span>' : '<span class="delta ' + (d > 0 ? 'up' : d < 0 ? 'down' : 'flat') + '">' + (d > 0 ? '▲ +' : d < 0 ? '▼ −' : '■ ') + fmtVal(Math.abs(d)) + '</span>') + '</td></tr>';
     }).join('');
     tableEl.innerHTML = '<div class="tablewrap"><table class="extable sesstable"><thead><tr><th>Date</th><th class="setscol">Sets</th><th>Best set</th><th class="num">Heaviest</th><th class="num">Est. max</th><th class="num">Volume</th><th class="num">vs. before (' + esc(METRICS[state.metric].label.toLowerCase()) + ')</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
   }
@@ -1050,8 +1083,16 @@ function initImport() {
         '<td>' + pick + '</td>' +
         '<td><select data-merge aria-label="Merge ' + esc(n) + ' into"><option value="">—</option>' + names.filter(x => x !== n).map(x => '<option value="' + esc(x) + '">' + esc(x) + '</option>').join('') + '</select></td></tr>';
     }).join('');
-    exTable.innerHTML = '<table class="extable"><thead><tr><th>Exercise</th><th>Workouts</th><th>Counts toward</th><th>Main muscle</th><th>Same exercise as…</th></tr></thead><tbody>' + rows + '</tbody></table>';
+    const merged = (data.autoMerged || []).map((m, i) =>
+      '<li><b>' + esc(m.from) + '</b> → <b>' + esc(m.to) + '</b> <button type="button" class="btn ghost small" data-undo="' + i + '">Not the same</button></li>').join('');
+    exTable.innerHTML = (merged ? '<div class="automerge"><p>Spotted as the same exercise (same lift, similar weights, never done together), so they\'re tracked as one:</p><ul>' + merged + '</ul></div>' : '') +
+      '<table class="extable"><thead><tr><th>Exercise</th><th>Workouts</th><th>Counts toward</th><th>Main muscle</th><th>Same exercise as…</th></tr></thead><tbody>' + rows + '</tbody></table>';
   }
+  exTable.addEventListener('click', e => {
+    const b = e.target.closest('[data-undo]');
+    if (!b) return;
+    undoAutoMerge(data, +b.dataset.undo); saveData(data); renderExercises();
+  });
   exTable.addEventListener('change', e => {
     const tr = e.target.closest('tr[data-name]');
     if (!tr) return;
