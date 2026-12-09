@@ -460,6 +460,7 @@ function initCalendar() {
   function render() {
     const map = byDate();
     document.getElementById('monthTitle').textContent = MONTH_NAMES[m] + ' ' + y;
+    if (pick) pick.value = monthKey(y, m);
 
     const first = new Date(y, m, 1).getDay();
     const days = new Date(y, m + 1, 0).getDate();
@@ -550,6 +551,12 @@ function initCalendar() {
     saveData(data);
     render();
   });
+  const pick = document.getElementById('monthPick');
+  if (pick) {
+    const dates = data.workouts.map(w => w.date).sort();
+    if (dates.length) { pick.min = dates[0].slice(0, 7); pick.max = (dates[dates.length - 1] > todayISO() ? dates[dates.length - 1] : todayISO()).slice(0, 7); }
+    pick.onchange = () => { if (/^\d{4}-\d{2}$/.test(pick.value)) { y = +pick.value.slice(0, 4); m = +pick.value.slice(5, 7) - 1; render(); } };
+  }
   document.getElementById('prevMonth').onclick = () => { m--; if (m < 0) { m = 11; y--; } render(); };
   document.getElementById('nextMonth').onclick = () => { m++; if (m > 11) { m = 0; y++; } render(); };
   render();
@@ -678,7 +685,7 @@ function initBalance() {
   const thisWeek = weekStart(today);
   const state = { week: weekStart(latest > today ? today : latest), span: 4, hover: null };
 
-  const fmtShort = iso => { const d = new Date(iso + 'T12:00:00'); return MONTH_NAMES[d.getMonth()].slice(0, 3) + ' ' + d.getDate(); };
+  const fmtShort = iso => fmtDate(iso);
 
   function render() {
     const to = addDays(state.week, 6);
@@ -823,8 +830,11 @@ function initProgress() {
     name: start.name,
     gym: start.latest.gym,
     metric: localStorage.getItem('liftlog.metric') || 'e1rm',
+    range: localStorage.getItem('liftlog.range') || 'all',
     active: null
   };
+  const RANGES = { '6m': ['6 months', 183], '1y': ['1 year', 365], '2y': ['2 years', 730], all: ['All', 0] };
+  if (!RANGES[state.range]) state.range = 'all';
   if (!METRICS[state.metric]) state.metric = 'e1rm';
   const lift = () => lifts.find(l => l.name === state.name);
 
@@ -910,7 +920,19 @@ function initProgress() {
       (gyms.length > 1 ? '<div class="field">Gym ' + gymSwitch(state.gym) + '</div>' : '') +
       '<div class="field">Show <div class="seg" role="group" aria-label="What to chart">' +
       Object.keys(METRICS).map(k => '<button type="button" data-metric="' + k + '" aria-pressed="' + (k === state.metric) + '">' + METRICS[k].label + '</button>').join('') +
-      '</div></div>';
+      '</div></div>' + rangeHTML();
+  }
+  /* a time range, offered once a lift has more than about 7 months of history */
+  function historyDays() {
+    const s = lift().gyms[state.gym] || [];
+    return s.length ? daysBetween(s[0].date, s[s.length - 1].date) : 0;
+  }
+  function rangeHTML() {
+    const span = historyDays();
+    if (span < 210) return '';
+    const keys = Object.keys(RANGES).filter(k => k === 'all' || RANGES[k][1] < span);
+    return '<div class="field">Range <div class="seg" role="group" aria-label="Time range">' +
+      keys.map(k => '<button type="button" data-range="' + k + '" aria-pressed="' + (k === state.range) + '">' + RANGES[k][0] + '</button>').join('') + '</div></div>';
   }
   filtersEl.addEventListener('change', e => {
     if (e.target.id !== 'exPick') return;
@@ -920,12 +942,20 @@ function initProgress() {
     const g = e.target.closest('[data-gym]'), m = e.target.closest('[data-metric]');
     if (g) { state.gym = g.dataset.gym; state.active = null; renderAll(); }
     if (m) { state.metric = m.dataset.metric; localStorage.setItem('liftlog.metric', state.metric); renderAll(); }
+    const r = e.target.closest('[data-range]');
+    if (r) { state.range = r.dataset.range; localStorage.setItem('liftlog.range', state.range); state.active = null; renderAll(); }
   });
 
   /* ---- chart ---- */
   function renderChart() {
     const l = lift();
-    const sess = l.gyms[state.gym] || [];
+    const allSess = l.gyms[state.gym] || [];
+    let sess = allSess;
+    if (state.range !== 'all' && allSess.length && RANGES[state.range][1] < historyDays()) {
+      const cut = addDays(allSess[allSess.length - 1].date, -RANGES[state.range][1]);
+      const inRange = allSess.filter(s => s.date >= cut);
+      if (inRange.length) sess = inRange;
+    }
     const M = METRICS[state.metric];
     const vals = sess.map(s => s[state.metric]);
     const first = vals[0], last = vals[vals.length - 1], best = Math.max(...vals);
@@ -975,7 +1005,8 @@ function initProgress() {
       const x = X(s.date);
       if (i !== sess.length - 1 && (x - lastX < 64 || W - pad.r - x < 64)) return;
       const tx = svgEl('text', { x, y: H - 10, 'text-anchor': 'middle', class: 'axis' }, svg);
-      tx.textContent = fmtDate(s.date);
+      // over a long span, "Nov '25" says more than the day
+      tx.textContent = x1 - x0 > 300 ? MONTH_NAMES[+s.date.slice(5, 7) - 1].slice(0, 3) + " '" + s.date.slice(2, 4) : fmtDate(s.date);
       lastX = x;
     });
     // area wash + line
@@ -1291,6 +1322,8 @@ const TIPS = [
   ['nav.menu a[href="progress.html"]', 'Muscle balance and a graph for every lift'],
   ['nav.menu a[href="import.html"]', 'Paste in your notes, check exercise names, back up'],
   ['#prevMonth', 'Previous month'], ['#nextMonth', 'Next month'],
+  ['#monthPick', 'Jump to any month and year'],
+  ['[data-range]', 'How far back the chart goes'],
   ['#prevWeek', 'Earlier week'], ['#nextWeek', 'Later week'],
   ['[data-span="4"]', 'Average of the last 4 weeks. Steadier if you train each muscle about once a week'],
   ['[data-span="1"]', 'Just this one week'],

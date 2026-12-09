@@ -31,8 +31,10 @@ function todayISO() {
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/* "Nov 25" for this year, "Nov 25, 2025" for any other year (pass true/false to force) */
 function fmtDate(iso, withYear) {
   const [y, m, d] = iso.split('-').map(Number);
+  if (withYear === undefined) withYear = y !== new Date().getFullYear();
   return MONTH_NAMES[m - 1].slice(0, 3) + ' ' + d + (withYear ? ', ' + y : '');
 }
 
@@ -317,6 +319,10 @@ function blendColor(counts) {
 const MONTHS = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
 const MONTH_PAT = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
 const DATE_HEAD = new RegExp('^\\s*' + MONTH_PAT + '\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b\\s*:?\\s*(.*)$', 'i');
+/* 11/16, 11/16/25 or 11/16/2025 at the start of a line, then ":" or the end of the line or more text */
+const NUM_DATE_HEAD = /^\s*(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?\s*(?::\s*(.*)|$|\s+([A-Za-z(+].*))$/;
+/* a line that is just a year ("2024", "2025:", "Year 2024") sets the year for the dates under it */
+const YEAR_HEAD = /^\s*(?:year\s*)?(19\d\d|20\d\d)\s*:?\s*$/i;
 const DATE_MIDLINE = new RegExp('(' + MONTH_PAT.slice(1, -1) + ')\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?\\s*:', 'gi');
 
 /* One "SET n;" line -> weight, reps, RIR. Reads how people actually write:
@@ -393,21 +399,29 @@ function parseNotes(text, year) {
   const workouts = [], problems = [];
   const lines = String(text).replace(/\r/g, '').replace(DATE_MIDLINE, '\n$&').split('\n');
   const today = todayISO();
-  let w = null, ex = null, cardio = null;
+  let w = null, ex = null, cardio = null, headYear = null;
   lines.forEach(raw => {
     const line = raw.trim();
     if (!line) return;
-    const d = line.match(DATE_HEAD);
+    const yh = line.match(YEAR_HEAD);
+    if (yh) { headYear = +yh[1]; return; }
+    let d = line.match(DATE_HEAD), mon, day, rest, yrNum = null;
     if (d && !/^set\b/i.test(line)) {
-      const mon = MONTHS[d[1].slice(0, 3).toLowerCase()];
-      const day = parseInt(d[2], 10);
+      mon = MONTHS[d[1].slice(0, 3).toLowerCase()]; day = parseInt(d[2], 10); rest = d[3];
       // a year written after the date ("Dec 24, 2025:") wins
-      const yr = d[3].match(/^\s*,?\s*(20\d\d)\b/);
-      const note = d[3].replace(/^\s*,?\s*20\d\d\b/, '').trim().replace(/^[:\-\s]+/, '');
+      const yr = rest.match(/^\s*,?\s*((?:19|20)\d\d)\b/);
+      if (yr) { yrNum = +yr[1]; rest = rest.replace(/^\s*,?\s*(?:19|20)\d\d\b/, ''); }
+    } else if ((d = line.match(NUM_DATE_HEAD)) && +d[1] >= 1 && +d[1] <= 12 && +d[2] >= 1 && +d[2] <= 31) {
+      mon = +d[1] - 1; day = +d[2]; rest = d[4] || d[5] || '';
+      if (d[3]) yrNum = d[3].length === 2 ? 2000 + +d[3] : +d[3];
+    } else d = null;
+    if (d) {
+      const note = rest.trim().replace(/^[:\-\s]+/, '');
       const iso = y => y + '-' + String(mon + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0');
-      // otherwise notes run up to today, so a date that would be in the future is from last year
-      let date = iso(yr ? +yr[1] : year);
-      if (!yr && date > today && year === +today.slice(0, 4)) date = iso(year - 1);
+      // otherwise use the year heading above it, or the year picked; with neither, notes run
+      // up to today, so a date that would be in the future is from last year
+      let date = iso(yrNum || headYear || year);
+      if (!yrNum && !headYear && date > today && year === +today.slice(0, 4)) date = iso(year - 1);
       w = { id: uid(), date: date, gym: /college/i.test(note) ? 'College' : 'Regular', type: null, note: note, cardio: '', exercises: [] };
       workouts.push(w); ex = null; cardio = null; return;
     }
