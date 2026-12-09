@@ -520,6 +520,24 @@ function parseSetBody(body) {
   return s;
 }
 
+/* Quick entry while logging: one exercise per line with its sets after it
+   ("Bench 165x8, 175x6 RIR 0", "Pec Deck: 130 for 12; 145 for 8"), bare set lines
+   ("165 x 8") under the last exercise, or the full notes format. Turned into notes
+   format so the same reader handles everything. */
+function quickToNotes(text) {
+  const out = ['Jan 1:'];
+  String(text || '').split(/\r?\n/).forEach(raw => {
+    const line = raw.trim();
+    if (!line) return;
+    if (/^set\b/i.test(line) || /^\d{1,3}\s*[.)]\s*[A-Za-z]/.test(line) || DATE_HEAD.test(line) || NUM_DATE_HEAD.test(line)) { out.push(line); return; }
+    const m = line.match(/^([A-Za-z][^\d]*?)\s*[:\-–]?\s+(\d.*)$/);
+    if (m) { out.push('1. ' + m[1].trim()); m[2].split(/\s*[,;|]\s*/).filter(Boolean).forEach(x => out.push('SET; ' + x)); return; }
+    if (/^[~><]?\d/.test(line)) { line.split(/\s*[,;|]\s*/).filter(Boolean).forEach(x => out.push('SET; ' + x)); return; }
+    out.push('1. ' + line);
+  });
+  return out.join('\n');
+}
+
 const CARDIO = /^(treadmill|incline walk|walk(ing)?|run(ning)?|jog(ging)?|bike|cycl(e|ing)|spin|elliptical|stair\s?master|stairs|stepper|rowing machine|rower|erg|swim(ming)?|jump rope|cardio|sauna|stretch(ing)?)\b/i;
 
 /* Returns { workouts, problems } — problems are lines it couldn't read. */
@@ -1227,6 +1245,22 @@ const MOD_WORDS = new Set(['dumbbell', 'barbell', 'smith', 'cable', 'machine', '
 /* words that make a different lift: one name having it and the other not means two lifts
    ("Dumbbell Curl" is not "Dumbbell Hammer Curl"; flat "Dumbbell Bench Press" is not incline) */
 const DEFINING_WORDS = new Set(['incline', 'decline', 'hammer', 'preacher', 'reverse', 'overhead', 'front', 'rear', 'sumo', 'romanian', 'bulgarian', 'goblet', 'landmine', 'behind']);
+/* the same exercise written two ways ("incl db bp" / "Incline Dumbbell Press"), using the
+   same rules as the automatic merge: same database exercise, no clash in equipment or angle */
+function sameLiftName(a, b) {
+  if (a === b) return true;
+  const info = n => {
+    const h = lookupExercise(n);
+    if (!h || h.guessed) return null;
+    const typed = n.toLowerCase().split(/[^a-z]+/);
+    return { fam: h.fam, mods: new Set(readName(n).concat(typed.filter(x => x === 'cable' || x === 'machine')).filter(x => MOD_WORDS.has(x))) };
+  };
+  const x = info(a), y = info(b);
+  if (!x || !y || x.fam !== y.fam) return false;
+  const subset = (p, q) => [...p].every(v => q.has(v));
+  if (!(subset(x.mods, y.mods) || subset(y.mods, x.mods))) return false;
+  return ![...DEFINING_WORDS].some(w => x.mods.has(w) !== y.mods.has(w));
+}
 function autoMerge(data) {
   const cf = canonMap(data);
   if (!data.autoMerged) data.autoMerged = [];

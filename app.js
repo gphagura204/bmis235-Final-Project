@@ -59,6 +59,7 @@ function initLog() {
   let flash = '';
   let startGym = preferredGym();
   let gymEdit = false;
+  let pasteMsg = '';
   function gymMsg(t) { const m = document.getElementById('gymMsg'); if (m) { m.textContent = t; m.hidden = false; m.className = 'msg bad'; } }
 
   const params = new URLSearchParams(location.search);
@@ -115,6 +116,7 @@ function initLog() {
   }
 
   function startDraft(type, date, gym) {
+    pasteMsg = '';
     const tpl = type ? lastOfType(data, type, gym) : null;
     draft = {
       id: null, date: date, gym: gym, type: type || null,
@@ -209,6 +211,10 @@ function initLog() {
       (cards || '<p class="lead" style="margin-top:16px">No exercises yet. Add one below.</p>') +
       '<div class="addex"><input list="exNames" id="newExName" placeholder="Add an exercise…" aria-label="Exercise name">' +
       '<button class="btn ghost" data-act="add-ex">+ Add</button></div>' +
+      '<details class="pastebox"' + (pasteMsg ? ' open' : '') + '><summary>Paste or type from your notes</summary>' +
+      '<textarea id="pasteNotes" rows="4" placeholder="Bench Press 165x8, 175x6 RIR 0&#10;Pec Deck: 130 for 12; 145 for 8&#10;Incline DB Press&#10;SET 1; 55s for 10 reps RIR 1"></textarea>' +
+      '<div class="row"><button type="button" class="btn ghost" data-act="paste">Add to workout</button>' + (pasteMsg ? '<span class="variants" id="pasteMsg">' + pasteMsg + '</span>' : '') + '</div>' +
+      '<p class="hint">One exercise per line with its sets after it, or the same format as your notes. Sets you paste count as done; an exercise already in the workout keeps its finished sets.</p></details>' +
       '<div class="savebar">' +
       '<span class="labelpill" id="labelPill">' + esc(info.label || 'Empty') + '</span>' +
       '<span class="savecount" id="saveCount">' + c.done + ' of ' + c.total + ' sets done</span>' +
@@ -429,6 +435,24 @@ function initLog() {
       retarget();
     } else if (act === 'down' && i < draft.exercises.length - 1) {
       draft.exercises.splice(i + 1, 0, draft.exercises.splice(i, 1)[0]);
+      retarget();
+    } else if (act === 'paste') {
+      const box = document.getElementById('pasteNotes');
+      const r = parseNotes(quickToNotes(box.value), +draft.date.slice(0, 4), gymsOf(data));
+      const exs = r.workouts.flatMap(w => w.exercises).filter(ex => ex.sets.some(s => s.weight != null || s.reps != null));
+      if (!exs.length) { pasteMsg = 'Nothing to add: write an exercise and at least one set, like "Bench 165x8".'; render(); return; }
+      let nSets = 0;
+      exs.forEach(ex => {
+        const c = canon(data, ex.name);
+        const sets = ex.sets.filter(s => s.weight != null || s.reps != null).map(s => Object.assign(blankSet(), {
+          weight: s.weight == null ? '' : String(s.weight), reps: s.reps == null ? '' : String(s.reps), rir: s.rir || '',
+          perDB: !!s.perDB, note: s.note || '', repsText: s.repsText || '' }));
+        nSets += sets.length;
+        const have = draft.exercises.find(x => canon(data, x.name) === c) || draft.exercises.find(x => sameLiftName(canon(data, x.name), c));
+        if (have) have.sets = have.sets.filter(isDone).concat(sets);
+        else draft.exercises.push({ name: c, sets });
+      });
+      pasteMsg = 'Added ' + exs.length + ' exercise' + (exs.length === 1 ? '' : 's') + ' (' + nSets + ' set' + (nSets === 1 ? '' : 's') + ').';
       retarget();
     } else if (act === 'add-ex') {
       const input = document.getElementById('newExName');
@@ -1529,6 +1553,7 @@ const TIPS = [
   ['[data-gym]', 'Different gyms have different machines, so each lift is only compared with the same gym'],
   ['.gymeditbtn', 'Add, rename or remove your gyms'],
   ['.gymname', 'Your gym. Add another with Edit gyms if you train somewhere else too'],
+  ['.pastebox summary', 'Type or paste sets the way you write them in your notes, and they fill this workout'],
   ['[data-act="gym-main"]', 'Your main gym gets no tag on the calendar and is picked by default'],
   ['.checkbtn', 'Mark this set done (tap again to undo)'],
   ['.usebtn', 'Copy last time\'s numbers into this set'],

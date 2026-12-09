@@ -648,3 +648,11 @@ details.exdetails[open] > summary .pchange { opacity: .6; }
 .rc-lift { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--text); cursor: pointer; text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
 .rc-lift:hover, .rc-lift:focus-visible { color: var(--accent); text-decoration-color: var(--accent); }
 .rc-back .rc-ic { background: color-mix(in srgb, #7aa7ff 22%, transparent); color: #9ab8ff; }
+
+/* ---------- paste from notes (log) ---------- */
+.pastebox { margin: 14px 0 0; }
+.pastebox summary { cursor: pointer; color: var(--muted); font-size: 14px; width: fit-content; }
+.pastebox summary:hover { color: var(--text); }
+.pastebox textarea { width: 100%; margin: 10px 0 8px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text); font-family: var(--mono); font-size: 13px; resize: vertical; }
+.pastebox textarea:focus { outline: none; border-color: var(--accent); }
+.pastebox .row { align-items: center; gap: 12px; }
