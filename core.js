@@ -872,6 +872,11 @@ function tidyName(name) {
       if ([...want].every(w => have.has(w))) {
         // the standard name says everything they wrote; put back cable/machine if the list dropped it
         let name = hit.name;
+        // never add detail they didn't write ("Sissy Squat" is not "Sissy Squat Machine"):
+        // if the list has a name with exactly their words, use that one
+        const same = dbIndex().filter(e => e.fam === hit.fam && e.words.length === want.size && e.words.every(w => want.has(w)))
+          .sort((x, y) => x.name.split(' ').length - y.name.split(' ').length)[0];
+        if (same && same.name.split(' ').length < name.split(' ').length) name = same.name;
         if (equip.includes('machine') && !equip.includes('cable')) name = name.replace(/^Cable /, '');
         const missing = equip.filter(e => !name.toLowerCase().includes(e)).map(titleWord);
         out = (missing.length ? missing.join(' ') + ' ' : '') + name;
@@ -893,7 +898,7 @@ function tidyName(name) {
 }
 /* the common name for a few words people shorten */
 function finishName(n) {
-  return n.replace(/\bLat Raise\b/g, 'Lateral Raise').replace(/\bSkullcrusher\b/g, 'Skull Crusher').replace(/\bPull Up\b/g, 'Pull-Up').replace(/\s+/g, ' ').trim();
+  return n.replace(/\bTbar\b/g, 'T-Bar').replace(/\bLat Raise\b/g, 'Lateral Raise').replace(/\bSkullcrusher\b/g, 'Skull Crusher').replace(/\bPull Up\b/g, 'Pull-Up').replace(/\s+/g, ' ').trim();
 }
 /* bring names saved before spelling fixes in line */
 function tidyData(data) {
@@ -1244,7 +1249,9 @@ function suggestExercises(data, plan) {
   const started = e => e.sets.some(s => !s.planned && s.weight !== '' && s.weight != null && s.reps !== '' && s.reps != null);
   const front = plan.exercises.findIndex(e => !started(e));
   const dayType = plan.type || dayInfo(data, { exercises: plan.exercises.map(e => ({ name: e.name, sets: e.sets.filter(x => x.weight !== '' || x.reps !== '') })) }).primary;
-  const anchor = { Chest: 'chest', Back: 'back', Legs: 'quads' }[dayType];
+  // the day's main lift is whatever you open the day's main group with (bench, incline press, RDL, rows...),
+  // not a fixed exercise, so a different opener is respected as-is
+  const anchorGroup = { Chest: 'chest', Back: 'back', Legs: 'legs' }[dayType];
   if (front >= 0) {
     // small accessory muscles (forearms, abs) aren't worth reshuffling a workout for
     const low = muscles.filter(m => m !== 'forearms' && m !== 'abs' && tg[m].why !== 'off' && past[m] < tg[m].solid).sort((a, b) => past[a] - past[b]);
@@ -1252,9 +1259,9 @@ function suggestExercises(data, plan) {
       const i = plan.exercises.findIndex((e, k) => k >= front && !started(e) && e.name.trim() && mainMuscle(data, e.name) === m);
       // never ahead of a lift that uses this muscle as a helper (tired triceps make a worse bench press)
       let to = front;
-      // on chest, back and legs days the day's main lift stays first (bench, pulldown/row, hack squat);
+      // on chest, back and legs days your opening lift for that day stays first;
       // upper days are the catch-all, so anything can move up there
-      const anchorAt = anchor ? plan.exercises.findIndex(e => e.name.trim() && mainMuscle(data, e.name) === anchor) : -1;
+      const anchorAt = anchorGroup ? plan.exercises.findIndex(e => e.name.trim() && MUSCLE_GROUP[mainMuscle(data, e.name)] === anchorGroup) : -1;
       if (anchorAt >= 0 && anchorAt !== i) to = Math.max(to, anchorAt + 1);
       plan.exercises.forEach((e, k) => { if (k < i && e.name.trim() && musclesOf(data, e.name)[m] > 0 && musclesOf(data, e.name)[m] < 1) to = Math.max(to, k + 1); });
       if (i >= to + 2) {
@@ -1332,6 +1339,26 @@ function sameLiftName(a, b) {
   const subset = (p, q) => [...p].every(v => q.has(v));
   if (!(subset(x.mods, y.mods) || subset(y.mods, x.mods))) return false;
   return ![...DEFINING_WORDS].some(w => x.mods.has(w) !== y.mods.has(w));
+}
+/* Shorthand for a lift you already log: "bench" finds your "Bench Press", "hack" your "Hack Squat".
+   Only when it points to exactly one of your lifts, with no clash in equipment or angle
+   ("DB bench" never finds Bench Press). Otherwise the name is taken as a new lift, as typed. */
+function historyName(data, name) {
+  const c = canon(data, name);
+  const cf = canonMap(data);
+  const mine = new Set();
+  data.workouts.forEach(w => w.exercises.forEach(ex => mine.add(cf(ex.name))));
+  if (!c || mine.has(c)) return c;
+  const want = readName(c);
+  if (!want.length) return c;
+  const hit = lookupExercise(c);
+  const found = [...mine].filter(n => {
+    const have = new Set(readName(n));
+    if (!want.every(w => have.has(w))) return false;
+    // a name the list knows must be the same lift; an unknown word ("hack") just has to fit one of yours
+    return hit && !hit.guessed ? sameLiftName(c, n) : true;
+  });
+  return found.length === 1 ? found[0] : c;
 }
 function autoMerge(data) {
   const cf = canonMap(data);

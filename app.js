@@ -97,11 +97,14 @@ function initLog() {
   function retarget() {
     let before = 0;
     draft.exercises.forEach(ex => {
-      const sg = ex.name.trim() ? suggestFor(data, ex.name, draft.gym, draft.date, draft.id, before) : null;
+      const sg = ex.name.trim() ? suggestFor(data, historyName(data, ex.name), draft.gym, draft.date, draft.id, before) : null;
       ex.sug = sg ? { mode: sg.mode, note: sg.note } : null;
       if (sg) {
         if (untouched(ex) && ex.sets.length <= sg.targets.length + 1) ex.sets = sg.targets.map(plannedSet);
         else ex.sets.forEach((s, j) => { if (s.planned && sg.targets[j]) Object.assign(s, plannedSet(sg.targets[j])); });
+      } else {
+        // swapped to an exercise with no history here: don't carry the old exercise's numbers over
+        ex.sets.forEach(s => { if (s.planned) Object.assign(s, { weight: '', reps: '', rir: '' }); });
       }
       before += ex.sets.length;
     });
@@ -110,6 +113,7 @@ function initLog() {
   /* last time at this gym; if never done here, the other gym's numbers for reference only */
   function history_(name) {
     if (!name.trim()) return { last: null, ref: null };
+    name = historyName(data, name);
     const last = lastPerformance(data, name, draft.gym, draft.date, draft.id);
     const ref = last || refPerformance(data, name, draft.gym, draft.date, draft.id);
     return { last, ref };
@@ -250,7 +254,9 @@ function initLog() {
     const h = history_(ex.name);
     const isRef = !h.last && h.ref;
     let lastLine = '';
-    if (h.last) lastLine = 'Last time' + (isMainGym(data, draft.gym) ? '' : ' at ' + esc(draft.gym)) + ': ' + fmtDate(h.last.workout.date);
+    const asName = ex.name.trim() ? historyName(data, ex.name) : '';
+    const as = asName && asName !== canon(data, ex.name) ? ' (your ' + esc(asName) + ')' : '';
+    if (h.last) lastLine = 'Last time' + as + (isMainGym(data, draft.gym) ? '' : ' at ' + esc(draft.gym)) + ': ' + fmtDate(h.last.workout.date);
     else if (isRef) lastLine = 'First time at ' + esc(draft.gym) + '. Showing ' + esc(h.ref.workout.gym) + ' numbers from ' + fmtDate(h.ref.workout.date) + ' for reference (different machines).';
     else if (ex.name.trim()) lastLine = 'First time doing this. Nothing to compare yet.';
     const refSets = h.ref ? realSets(h.ref.ex) : [];
@@ -481,7 +487,12 @@ function initLog() {
         document.getElementById('saveMsg').innerHTML = msgHTML('Enter at least one set before saving.', true);
         return;
       }
-      w.exercises.forEach(ex => registerName(data, ex.name));
+      w.exercises.forEach(ex => {
+        // shorthand for one of your lifts ("bench") is saved as that lift, so its history stays in one place
+        const own = historyName(data, ex.name);
+        if (own !== canon(data, ex.name)) data.aliases[nameKey(ex.name)] = own;
+        registerName(data, ex.name);
+      });
       let beat = 0, easier = 0;
       w.exercises.forEach(ex => {
         const last = lastPerformance(data, ex.name, w.gym, w.date, w.id);
