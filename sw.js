@@ -7,7 +7,7 @@
    Cloudflare serves pages without ".html" (log.html redirects to /log). Browsers refuse to
    show a saved page that came from a redirect, so every page is saved under one name
    ("/log") as a plain copy, whichever address was used. */
-const CACHE = 'liftlog-v7';
+const CACHE = 'liftlog-v8';
 const PAGES = ['index', 'log', 'calendar', 'progress', 'import'];
 const FILES = ['site.css', 'exercises.js', 'core.js', 'app.js', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];

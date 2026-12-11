@@ -654,15 +654,21 @@ function parseNotes(text, year, gyms) {
 
 /* ---------- history lookups ---------- */
 /* Most recent time this exercise was done at this gym, before the given date. */
+/* a day you noted as light ("LIGHT", "deload", "easy") isn't your real strength,
+   so targets and stuck flags look past it */
+const isLight = w => /\b(light|deload|easy)\b/i.test(w.note || '');
 function lastPerformance(data, name, gym, beforeDate, excludeId) {
   const cf = canonMap(data);
   const c = canon(data, name);
+  let light = null;
   for (const w of sortedWorkouts(data)) {
     if (w.id === excludeId || w.gym !== gym || w.date > beforeDate) continue;
     const ex = w.exercises.find(x => cf(x.name) === c && realSets(x).length);
-    if (ex) return { workout: w, ex: ex };
+    if (!ex) continue;
+    if (!isLight(w)) return { workout: w, ex: ex };
+    if (!light) light = { workout: w, ex: ex };
   }
-  return null;
+  return light;
 }
 /* The most recent workout of a day type, preferring this gym. */
 function lastOfType(data, type, gym) {
@@ -1099,7 +1105,7 @@ function sessionsFor(data, name, gym) {
     let best = sets[0];
     sets.forEach(s => { if (e1rm(s) > e1rm(best)) best = s; });
     out.push({
-      date: w.date, gym: w.gym, sets, best,
+      date: w.date, gym: w.gym, sets, best, light: isLight(w),
       heaviest: Math.max(...sets.map(s => s.weight)),
       e1rm: Math.round(Math.max(...sets.map(e1rm))),
       volume: Math.round(sets.reduce((n, s) => n + s.weight * s.reps, 0))
@@ -1137,6 +1143,7 @@ function easierSets(a, b) {
    (estimated max, session to session). Breaks of 6+ weeks are left out. Needs 4+ of each. */
 const SHORT_GAP = 7;
 function gapInsight(sess) {
+  sess = sess.filter(x => !x.light);
   const short = [], long = [];
   for (let i = 1; i < sess.length; i++) {
     const gap = daysBetween(sess[i - 1].date, sess[i].date);
@@ -1148,7 +1155,7 @@ function gapInsight(sess) {
   return { short: avg(short), long: avg(long), nShort: short.length, nLong: long.length };
 }
 function plateauInfo(data, name, gym, beforeDate) {
-  let sess = sessionsFor(data, name, gym).filter(x => x.date < beforeDate);
+  let sess = sessionsFor(data, name, gym).filter(x => x.date < beforeDate && !x.light);
   for (let i = sess.length - 1; i > 0; i--) if (daysBetween(sess[i - 1].date, sess[i].date) >= BREAK_DAYS) { sess = sess.slice(i); break; }
   if (sess.length < STALL_SESSIONS + 1) return null;
   const recent = sess.slice(-STALL_SESSIONS);

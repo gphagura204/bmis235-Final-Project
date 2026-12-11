@@ -967,7 +967,8 @@ function initProgress() {
     const daysNow = [...dates].filter(d => d >= from && d <= today).length;
     const daysPrev = [...dates].filter(d => d >= prevFrom && d < from).length;
     const rows = [];
-    lifts.forEach(l => Object.entries(l.gyms).forEach(([g, s]) => {
+    lifts.forEach(l => Object.entries(l.gyms).forEach(([g, all]) => {
+      const s = all.filter(x => !x.light);   // light days aren't scored as drops
       const now = s.filter(x => x.date >= from && x.date <= today);
       if (!now.length) return;
       const before = s.filter(x => x.date < from), prev = before.filter(x => x.date >= prevFrom);
