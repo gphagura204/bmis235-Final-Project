@@ -70,7 +70,26 @@ function normalizeData(d) {
   if (data.keyV < KEY_VERSION) rekeyNames(data);
   return data;
 }
+/* Sample data switch (for showing the site, e.g. in a presentation).
+   While it's on, everything reads and writes a separate copy of the sample workouts,
+   so your own log is never touched. Turning it off throws the samples away. */
+const SAMPLE_MODE_KEY = 'liftlog.sampleMode', SAMPLE_STORE_KEY = 'liftlog.sample.v1', SAMPLE_DRAFT_KEY = 'liftlog.sampleDraft';
+function sampleMode() { try { return localStorage.getItem(SAMPLE_MODE_KEY) === '1'; } catch (e) { return false; } }
+function storeKey() { return sampleMode() ? SAMPLE_STORE_KEY : STORE_KEY; }
+function draftKey() { return sampleMode() ? SAMPLE_DRAFT_KEY : DRAFT_KEY; }
+function setSampleMode(on) {
+  localStorage.removeItem(SAMPLE_STORE_KEY); localStorage.removeItem(SAMPLE_DRAFT_KEY);
+  if (on) {
+    localStorage.setItem(SAMPLE_MODE_KEY, '1');
+    localStorage.setItem(SAMPLE_STORE_KEY, JSON.stringify(normalizeData(buildDemo())));
+  } else localStorage.removeItem(SAMPLE_MODE_KEY);
+}
 function loadData() {
+  if (sampleMode()) {
+    try { const d = JSON.parse(localStorage.getItem(SAMPLE_STORE_KEY)); if (d && Array.isArray(d.workouts)) return normalizeData(d); } catch (e) { /* rebuild */ }
+    setSampleMode(true);
+    return normalizeData(JSON.parse(localStorage.getItem(SAMPLE_STORE_KEY)));
+  }
   try {
     const d = JSON.parse(localStorage.getItem(STORE_KEY));
     if (d && Array.isArray(d.workouts)) return normalizeData(d);
@@ -86,6 +105,7 @@ function loadData() {
 /* The sample workouts go away for good once someone logs, imports or restores their own. */
 const DEMO_DONE_KEY = 'liftlog.demoDone';
 function leaveDemo(data) {
+  if (sampleMode()) return false;   // the sample switch keeps samples until it's turned off
   localStorage.setItem(DEMO_DONE_KEY, '1');
   if (!data.demo) return false;
   const own = data.workouts.filter(w => !w.demo);
@@ -166,7 +186,7 @@ function unpackWorkouts(list) {
 /* returns false (and says so on the page) if the browser's storage is full */
 function saveData(data) {
   if (typeof autoMerge === 'function') autoMerge(data);
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(packData(data))); return true; }
+  try { localStorage.setItem(storeKey(), JSON.stringify(packData(data))); return true; }
   catch (e) {
     if (typeof document !== 'undefined' && !document.getElementById('storeFull')) {
       const bar = document.createElement('div');
@@ -177,8 +197,8 @@ function saveData(data) {
     return false;
   }
 }
-function loadDraft() { try { return JSON.parse(localStorage.getItem(DRAFT_KEY)); } catch (e) { return null; } }
-function saveDraft(d) { if (d) localStorage.setItem(DRAFT_KEY, JSON.stringify(d)); else localStorage.removeItem(DRAFT_KEY); }
+function loadDraft() { try { return JSON.parse(localStorage.getItem(draftKey())); } catch (e) { return null; } }
+function saveDraft(d) { if (d) localStorage.setItem(draftKey(), JSON.stringify(d)); else localStorage.removeItem(draftKey()); }
 function sortedWorkouts(data) { return data.workouts.slice().sort((a, b) => b.date.localeCompare(a.date)); }
 
 /* ---------- exercise names ----------
@@ -1213,9 +1233,9 @@ function suggestExercises(data, plan) {
 }
 
 /* a workout written back out in notes-app format */
-function workoutToNotes(data, w) {
+function workoutToNotes(data, w, withYear) {
   const d = new Date(w.date + 'T12:00:00');
-  const head = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()] + ' ' + d.getDate() + ':' + (isMainGym(data, w.gym) ? '' : ' ' + w.gym);
+  const head = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()] + ' ' + d.getDate() + (withYear ? ', ' + d.getFullYear() : '') + ':' + (isMainGym(data, w.gym) ? '' : ' ' + w.gym);
   const lines = [head];
   w.exercises.forEach((ex, i) => {
     lines.push((i + 1) + '. ' + canon(data, ex.name));

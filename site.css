@@ -667,3 +667,13 @@ details.exdetails[open] > summary .pchange { opacity: .6; }
 
 .importtips { margin: 0 0 14px; padding-left: 20px; color: var(--muted); font-size: 14.5px; line-height: 1.6; display: grid; gap: 4px; }
 .importtips b { color: var(--text); font-weight: 600; }
+
+/* sample data switch (footer) */
+footer .wrap { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.samplesw { display: inline-flex; align-items: center; gap: 8px; background: none; border: 0; padding: 4px 0; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+.samplesw .knob { position: relative; width: 30px; height: 17px; border-radius: 9px; background: var(--line-2, var(--line)); transition: background .15s; }
+.samplesw .knob::after { content: ''; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: var(--text); transition: transform .15s; }
+.samplesw[aria-checked="true"] { color: var(--text); }
+.samplesw[aria-checked="true"] .knob { background: var(--accent); }
+.samplesw[aria-checked="true"] .knob::after { transform: translateX(13px); background: var(--accent-ink); }
+.samplesw:hover { color: var(--text); }

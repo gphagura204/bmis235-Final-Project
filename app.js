@@ -1505,6 +1505,22 @@ function initImport() {
     a.click();
     URL.revokeObjectURL(a.href);
   };
+  // your whole history back in the notes format you started with, oldest first, years included
+  document.getElementById('notesBtn').onclick = () => {
+    const list = sortedWorkouts(data).reverse();
+    if (!list.length) { bmsg.innerHTML = msgHTML('No workouts to download yet.', true); return; }
+    const blob = new Blob([list.map(w => workoutToNotes(data, w, true)).join('\n\n') + '\n'], { type: 'text/plain' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'liftlog-notes-' + todayISO() + '.txt';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+  if (sampleMode()) {
+    document.querySelector('label[for="restoreInput"]').hidden = true;
+    document.getElementById('wipeBtn').hidden = true;
+    bmsg.innerHTML = '<p class="hint">Sample data is on, so restoring and deleting are turned off. Your own workouts are safe.</p>';
+  }
   document.getElementById('restoreInput').onchange = e => {
     const f = e.target.files[0];
     if (!f) return;
@@ -1531,15 +1547,31 @@ function initImport() {
 /* ---------- start the right page ---------- */
 /* while the sample workouts are showing, a small note on every page says so */
 (function demoBanner() {
-  if (!data.demo) return;
   const main = document.querySelector('main');
-  if (!main) return;
+  // the sample data switch, in the footer of every page
+  const foot = document.querySelector('footer .wrap');
+  const on = sampleMode() || !!data.demo;
+  const turnOff = () => {
+    if (sampleMode()) setSampleMode(false); else { leaveDemo(data); saveData(data); saveDraft(null); }
+    location.reload();
+  };
+  if (foot) {
+    const sw = document.createElement('button');
+    sw.type = 'button'; sw.className = 'samplesw'; sw.setAttribute('role', 'switch'); sw.setAttribute('aria-checked', on);
+    sw.innerHTML = '<span class="knob" aria-hidden="true"></span>Sample data';
+    sw.onclick = () => { if (on) turnOff(); else { setSampleMode(true); location.reload(); } };
+    foot.appendChild(sw);
+  }
+  if (!on || !main) return;
   const bar = document.createElement('div');
   bar.className = 'demobar';
-  bar.innerHTML = '<span><b>You\'re looking at sample workouts</b> so you can see how Lift Log works. They disappear as soon as you log or import your own.</span>' +
-    '<button type="button" class="btn ghost small" id="demoClear">Clear samples</button>';
+  bar.innerHTML = sampleMode()
+    ? '<span><b>Sample data is on.</b> These workouts are made up. Your own are safe and come back when you turn this off.</span>' +
+      '<button type="button" class="btn ghost small" id="demoClear">Turn off</button>'
+    : '<span><b>You\'re looking at sample workouts</b> so you can see how Lift Log works. They disappear as soon as you log or import your own.</span>' +
+      '<button type="button" class="btn ghost small" id="demoClear">Clear samples</button>';
   main.prepend(bar);
-  bar.querySelector('#demoClear').onclick = () => { leaveDemo(data); saveData(data); saveDraft(null); location.reload(); };
+  bar.querySelector('#demoClear').onclick = turnOff;
 })();
 ({ log: initLog, calendar: initCalendar, progress: initProgress, import: initImport })[document.body.dataset.page]?.();
 
@@ -1596,7 +1628,9 @@ const TIPS = [
   ['#exportBtn', 'Download a file with all your workouts'],
   ['label[for="restoreInput"]', 'Load a backup file, on this or another device'],
   ['#wipeBtn', 'Erase everything saved in this browser'],
-  ['#demoClear', 'Remove the sample workouts and start with an empty log'],
+  ['#demoClear', 'Hide the sample workouts'],
+  ['.samplesw', 'Show made-up sample workouts instead of yours, e.g. for a demo. Yours stay safe'],
+  ['#notesBtn', 'Download your whole history as text, in the same format as your notes'],
   // weekly goal
   ['.gchip.on:not(.bonus)', 'Done this week'],
   ['.gchip:not(.on):not(.bonus)', 'Part of your weekly goal. Not done yet this week'],
