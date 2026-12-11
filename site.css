@@ -639,6 +639,7 @@ details.exdetails[open] > summary .pchange { opacity: .6; }
 .recap.closed .recap-toggle .chev { transform: rotate(-90deg); }
 .recap-toggle:hover .chev, .recap-toggle:focus-visible .chev { color: var(--accent); }
 .recap-mini { display: none; font-family: var(--mono); font-size: 13px; color: var(--muted); gap: 10px; }
+.recap-mini .hid { color: #5eead4; }
 .recap-mini .up { color: var(--good, #4ade80); } .recap-mini .down { color: var(--bad); }
 .recap.closed .recap-mini { display: inline; }
 .recap.closed { padding-bottom: 18px; }
@@ -655,6 +656,8 @@ details.exdetails[open] > summary .pchange { opacity: .6; }
 .rc-stall .rc-ic { background: color-mix(in srgb, #f5b84b 22%, transparent); color: #f5b84b; }
 .rc-lift { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--text); cursor: pointer; text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
 .rc-lift:hover, .rc-lift:focus-visible { color: var(--accent); text-decoration-color: var(--accent); }
+.rc-hidden .rc-ic { background: color-mix(in srgb, #2dd4bf 22%, transparent); color: #5eead4; }
+.badge.easier { background: color-mix(in srgb, #2dd4bf 18%, transparent); color: #5eead4; }
 .rc-back .rc-ic { background: color-mix(in srgb, #7aa7ff 22%, transparent); color: #9ab8ff; }
 
 /* ---------- paste from notes (log) ---------- */

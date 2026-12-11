@@ -233,9 +233,11 @@ function initLog() {
     const open = draft.sugOpen != null ? draft.sugOpen : !matchMedia('(max-width: 760px)').matches;
     const btn = x => x.kind === 'add' ? '<button class="btn small" data-act="sg-add" data-name="' + esc(x.name) + '">+ Add</button>'
       : x.kind === 'set' ? '<button class="btn small" data-act="sg-set" data-i="' + x.index + '">+1 set</button>'
+      : x.kind === 'order' ? '<button class="btn small" data-act="sg-move" data-i="' + x.index + '" data-to="' + x.to + '">Move up</button>'
       : '<button class="btn small" data-act="sg-swap" data-i="' + x.index + '" data-name="' + esc(x.name) + '">Swap</button>';
     const title = x => x.kind === 'add' ? 'Add <b>' + esc(x.name) + '</b>' + (x.known ? '' : ' <span class="dim">(new for you)</span>')
       : x.kind === 'set' ? 'Add a set to <b>' + esc(x.name) + '</b>'
+      : x.kind === 'order' ? 'Do <b>' + esc(x.name) + '</b> ' + (x.to === 0 ? 'first' : 'earlier')
       : 'Swap <b>' + esc(x.from) + '</b> for <b>' + esc(x.name) + '</b>';
     return '<details class="suggest"' + (open ? ' open' : '') + '><summary class="sg-head"><b>Suggested for today</b> <span class="sg-count">' + list.length + '</span>' +
       '<span class="dim sg-sub">based on your past 7 days</span></summary>' +
@@ -254,7 +256,7 @@ function initLog() {
     const refSets = h.ref ? realSets(h.ref.ex) : [];
     const rows = ex.sets.map((s, j) => {
       const ls = refSets[j];
-      const cmp = isRef || !isDone(s) ? null : compareSet(s.weight, s.reps, ls);
+      const cmp = isRef || !isDone(s) ? null : compareSet(s.weight, s.reps, ls, s.rir);
       return '<tr data-set="' + j + '" class="' + (isDone(s) ? 'done' : s.planned ? 'planned' : '') + '"><td class="setno">' + (j + 1) + '</td>' +
         '<td>' + (ls ? '<button type="button" class="usebtn' + (isRef ? ' ref' : '') + '" data-act="use" title="Copy these numbers">' + (t => { const i = t.indexOf(' · '); return i < 0 ? esc(t) : esc(t.slice(0, i)) + '<small>' + esc(t.slice(i + 3)) + '</small>'; })(setText(ls)) + '</button>' : '<span class="dim">—</span>') +
         '<div class="cmp cmp-m">' + (cmp ? '<span class="badge ' + cmp.cls + '">' + cmp.text + '</span>' : '') + '</div></td>' +
@@ -281,7 +283,7 @@ function initLog() {
     const tr = root.querySelector('[data-ex="' + i + '"] tr[data-set="' + j + '"]');
     if (!tr) return;
     const h = history_(ex.name);
-    const cmp = h.last && isDone(s) ? compareSet(s.weight, s.reps, realSets(h.last.ex)[j]) : null;
+    const cmp = h.last && isDone(s) ? compareSet(s.weight, s.reps, realSets(h.last.ex)[j], s.rir) : null;
     tr.querySelectorAll('.cmp').forEach(el => { el.innerHTML = cmp ? '<span class="badge ' + cmp.cls + '">' + cmp.text + '</span>' : ''; });
     tr.classList.toggle('done', isDone(s));
     tr.classList.toggle('planned', !!s.planned && !isDone(s));
@@ -414,6 +416,12 @@ function initLog() {
       retarget(); saveDraft(draft); render();
       return;
     }
+    if (act === 'sg-move') {
+      const from = +b.dataset.i, to = +b.dataset.to;
+      draft.exercises.splice(to, 0, draft.exercises.splice(from, 1)[0]);
+      retarget(); saveDraft(draft); render();
+      return;
+    }
     if (act === 'sg-set') {
       const ex = draft.exercises[+b.dataset.i];
       const prev = ex.sets[ex.sets.length - 1];
@@ -470,11 +478,11 @@ function initLog() {
         return;
       }
       w.exercises.forEach(ex => registerName(data, ex.name));
-      let beat = 0;
+      let beat = 0, easier = 0;
       w.exercises.forEach(ex => {
         const last = lastPerformance(data, ex.name, w.gym, w.date, w.id);
         if (!last) return;
-        ex.sets.forEach((s, j) => { const c = compareSet(s.weight, s.reps, realSets(last.ex)[j]); if (c && c.cls === 'up') beat++; });
+        ex.sets.forEach((s, j) => { const c = compareSet(s.weight, s.reps, realSets(last.ex)[j], s.rir); if (c && c.easier && c.cls === 'up easier') easier++; else if (c && c.cls === 'up') beat++; });
       });
       // logging your own workout clears the sample workouts (editing a sample keeps them)
       const editingSample = data.workouts.some(x => x.id === w.id && x.demo);
@@ -487,6 +495,7 @@ function initLog() {
       flash = msgHTML('Saved: <b>' + esc(dayInfo(data, w).label) + '</b> on ' + fmtDate(w.date) + '.' +
         (skipped ? ' ' + skipped + ' planned set' + (skipped > 1 ? 's' : '') + ' you didn\'t check off ' + (skipped > 1 ? 'weren\'t' : 'wasn\'t') + ' saved.' : '') +
         (beat ? ' You beat last time on ' + beat + ' set' + (beat > 1 ? 's' : '') + '. 💪' : '') +
+        (easier ? ' ' + easier + ' set' + (easier > 1 ? 's' : '') + ' felt easier at the same numbers: hidden progress.' : '') +
         ' <a href="calendar.html?date=' + w.date + '">See it on the calendar →</a>');
       render();
       window.scrollTo(0, 0);
@@ -954,7 +963,10 @@ function initProgress() {
       const back = before.length && daysBetween(before[before.length - 1].date, now[0].date) >= BREAK_DAYS;
       const delta = prevBest == null || back ? null : best.e1rm - prevBest;
       const kind = back ? 'back' : delta == null ? 'new' : delta >= Math.max(2, prevBest * 0.01) ? 'up' : delta <= -Math.max(2, prevBest * 0.02) ? 'down' : 'held';
-      rows.push({ name: l.name, gym: g, best, delta, prevBest, kind, pr: oldBest != null && best.e1rm > oldBest ? best.e1rm - oldBest : 0,
+      // hidden progress: sets that felt easier than the session before at the same (or better) numbers
+      let easier = 0;
+      s.forEach((x, i) => { if (i && x.date >= from && x.date <= today && daysBetween(s[i - 1].date, x.date) < BREAK_DAYS) easier += easierSets(s[i - 1], x); });
+      rows.push({ name: l.name, gym: g, best, delta, prevBest, kind, easier, pr: oldBest != null && best.e1rm > oldBest ? best.e1rm - oldBest : 0,
         stall: plateauInfo(data, l.name, g, addDays(today, 1)) });
     }));
     const liftBtn = r => '<button type="button" class="rc-lift" data-lift="' + esc(r.name) + '" data-gym="' + esc(r.gym) + '">' + esc(r.name) + '</button>' + (isMainGym(data, r.gym) ? '' : ' ' + gymPill(data, r.gym));
@@ -966,7 +978,8 @@ function initProgress() {
     let html = '<p class="rc-head">In the last ' + label + ' you trained <b>' + daysNow + ' day' + (daysNow === 1 ? '' : 's') + '</b>' +
       (daysPrev ? ' <span class="' + (diff > 0 ? 'up' : diff < 0 ? 'down' : '') + '">(' + (diff > 0 ? '+' + diff : diff < 0 ? diff : 'same as') + (diff ? ' vs' : '') + ' the ' + label + ' before)</span>' : '') +
       ' and did ' + rows.length + ' lift' + (rows.length === 1 ? '' : 's') + '. ' +
-      (cnt('up') + cnt('held') + cnt('down') ? (cnt('back') ? cnt('back') + ' came back after a break, ' : '') + '<b class="up">' + cnt('up') + ' went up</b>, ' + cnt('held') + ' held steady, <b class="' + (cnt('down') ? 'down' : '') + '">' + cnt('down') + ' went down</b>.' : 'Nothing earlier to compare with yet.') + '</p><ul class="rc-list">';
+      (cnt('up') + cnt('held') + cnt('down') ? (cnt('back') ? cnt('back') + ' came back after a break, ' : '') + '<b class="up">' + cnt('up') + ' went up</b>, ' + cnt('held') + ' held steady' +
+      (rows.some(r => r.kind === 'held' && r.easier) ? ' (' + rows.filter(r => r.kind === 'held' && r.easier).length + ' of them got easier)' : '') + ', <b class="' + (cnt('down') ? 'down' : '') + '">' + cnt('down') + ' went down</b>.' : 'Nothing earlier to compare with yet.') + '</p><ul class="rc-list">';
     const prs = rows.filter(r => r.pr).sort((a, b) => b.pr - a.pr);
     if (prs.length) html += '<li class="rc-pr"><span class="rc-ic">★</span><div><b>New best' + (prs.length > 1 ? 's' : '') + '</b> · ' +
       prs.slice(0, 3).map(r => liftBtn(r) + ' ' + setTxt(r) + ' <span class="variants">(est. max ' + r.best.e1rm + ' lb, +' + r.pr + ')</span>').join(' · ') + more(prs, 3) + '</div></li>';
@@ -977,6 +990,10 @@ function initProgress() {
     if (downs.length) html += '<li class="rc-down"><span class="rc-ic">▼</span><div><b>Down vs the ' + label + ' before</b> · ' +
       downs.slice(0, 4).map(r => liftBtn(r) + ' <span class="down">' + r.delta + ' lb</span>').join(' · ') + more(downs, 4) +
       '<p class="hint">One off day is normal. If it keeps dropping, check sleep, food and recovery.</p></div></li>';
+    const hidden = rows.filter(r => r.kind === 'held' && r.easier && !r.pr).sort((a, b) => b.easier - a.easier);
+    if (hidden.length) html += '<li class="rc-hidden"><span class="rc-ic">◆</span><div><b>Hidden progress</b> · ' +
+      hidden.slice(0, 4).map(r => liftBtn(r) + ' <span class="variants">(' + r.easier + ' easier set' + (r.easier > 1 ? 's' : '') + ')</span>').join(' · ') + more(hidden, 4) +
+      '<p class="hint">Same weights, but more reps left in the tank. You got stronger even though the numbers didn\'t move.</p></div></li>';
     const stalls = rows.filter(r => r.stall && !r.pr && r.kind !== 'down' && r.kind !== 'back');
     if (stalls.length) html += '<li class="rc-stall"><span class="rc-ic">⏸</span><div><b>Stalled</b> (no progress in ' + STALL_SESSIONS + ' sessions) · ' +
       stalls.slice(0, 4).map(liftBtn).join(' · ') + more(stalls, 4) +
@@ -988,7 +1005,7 @@ function initProgress() {
     if (fresh.length) html += '<li class="rc-new"><span class="rc-ic">+</span><div><b>New this stretch</b> · ' + fresh.slice(0, 4).map(liftBtn).join(' · ') + more(fresh, 4) +
       '<p class="hint">Not done in the ' + label + ' before, so nothing to compare with yet.</p></div></li>';
     recapEl.innerHTML = html + '</ul>';
-    document.getElementById('recapMini').innerHTML = '<span class="up">▲ ' + cnt('up') + '</span> <span class="down">▼ ' + cnt('down') + '</span>' + (prs.length ? ' <span>★ ' + prs.length + '</span>' : '');
+    document.getElementById('recapMini').innerHTML = '<span class="up">▲ ' + cnt('up') + '</span> <span class="down">▼ ' + cnt('down') + '</span>' + (prs.length ? ' <span>★ ' + prs.length + '</span>' : '') + (hidden.length ? ' <span class="hid">◆ ' + hidden.length + '</span>' : '');
   }
   function setRecapOpen(open) {
     const blk = document.getElementById('recapBlock'); if (!blk) return;
@@ -1585,7 +1602,7 @@ const TIPS = [
   ['nav.menu a[href="progress.html"]', 'Muscle balance and a graph for every lift'],
   ['nav.menu a[href="import.html"]', 'Paste in your notes, check exercise names, back up'],
   ['#prevMonth', 'Previous month'], ['#nextMonth', 'Next month'],
-  ['#recapToggle', 'Hide or show this summary'], ['.recap-mini', 'This stretch: lifts up ▲, down ▼, new bests ★'],
+  ['#recapToggle', 'Hide or show this summary'], ['.recap-mini', 'This stretch: lifts up ▲, down ▼, new bests ★, hidden progress ◆'],
   ['#monthPick', 'Jump to any month and year'],
   ['[data-range]', 'How far back the chart goes'],
   ['#prevWeek', 'Earlier week'], ['#nextWeek', 'Later week'],
@@ -1612,6 +1629,7 @@ const TIPS = [
   ['[data-act="sg-add"]', 'Add it to today\'s workout'],
   ['[data-act="sg-set"]', 'Add one more set to this exercise'],
   ['[data-act="sg-swap"]', 'Replace the stalled exercise with this one'],
+  ['[data-act="sg-move"]', 'Move it earlier in today\'s workout. Targets for every exercise adjust to the new order'],
   ['[data-act="save"]', 'Save the sets you finished'],
   ['[data-act="discard"]', 'Throw this workout away'],
   ['[data-d="type"]', 'Auto picks the day from what you log'],
@@ -1647,6 +1665,7 @@ const TIPS = [
   ['input.rir', 'Reps in reserve: how many more reps you could have done. 0 = failure, -1 = failed a rep. Ranges like 1-2 work'],
   ['.lastline', 'The last session of this exercise at this gym'],
   ['.target', 'Today\'s suggested target, from last time\'s weight, reps and RIR'],
+  ['.badge.easier', 'Same weight and reps as last time, but with more reps left in the tank. You got stronger even though the numbers didn\'t move'],
   ['.badge.up', 'Better than last time on this set'],
   ['.badge.down', 'Below last time on this set'],
   ['.badge.same', 'Matched last time'],
@@ -1658,6 +1677,7 @@ const TIPS = [
   ['.rc-pr', 'Your best estimated max ever on these lifts, beating everything you logged before this stretch'],
   ['.rc-up', 'Your best estimated max in this stretch beat your best in the stretch before it'],
   ['.rc-down', 'Your best estimated max in this stretch was lower than in the stretch before it'],
+  ['.rc-hidden', 'Same or better weight and reps as the session before, with at least 1 more rep in reserve (RIR)'],
   ['.rc-stall', 'No higher estimated max in your last 3 sessions of these lifts'],
   ['.rc-new', 'You did these lifts this stretch but not in the one before, so there is nothing to compare'],
   ['.rc-back', 'You took 6+ weeks off these lifts, so a dip is expected and not counted as a drop'],

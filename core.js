@@ -124,29 +124,33 @@ function buildDemo() {
   const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
   const today = todayISO();
   const start = addDays(weekStart(today), -7 * 15);
-  // name, starting weight, gain per week, dumbbell (per hand), stalled
+  // name, starting weight, gain per week, dumbbell (per hand), stalled, hidden progress (same numbers, more reps left lately)
   const L = {
-    bench: ['Bench Press', 135, 2.2], idb: ['Incline Dumbbell Press', 45, 1.1, true], pec: ['Pec Deck', 120, 0, false, true],
-    push: ['Tricep Pushdown', 45, 0.8], lat: ['Cable Lateral Raise', 10, 0.2],
-    pull: ['Wide Grip Lat Pulldown', 120, 2], row: ['Seated Cable Row', 120, 2], rfly: ['Single Arm Reverse Fly', 70, 1.2],
+    bench: ['Bench Press', 135, 2.2], idb: ['Incline Dumbbell Press', 45, 1.4, true], pec: ['Pec Deck', 120, 0, false, true],
+    push: ['Tricep Pushdown', 45, 0.8], lat: ['Cable Lateral Raise', 10, 0.4],
+    pull: ['Wide Grip Lat Pulldown', 120, 2], row: ['Seated Cable Row', 120, 2], rfly: ['Single Arm Reverse Fly', 70, 0, false, false, true],
     curl: ['Incline Dumbbell Curl', 20, 0.4, true], ham: ['Hammer Curl', 25, 0.4, true],
     hack: ['Hack Squat', 140, 4], ext: ['Leg Extension', 150, 3], lcurl: ['Seated Leg Curl', 120, 2.5], calf: ['Seated Calf Raise', 135, 3],
     ohp: ['Machine Shoulder Press', 70, 1.5], pre: ['Preacher Curl', 60, 1.2], ohx: ['Overhead Cable Tricep Extension', 30, 0.8]
   };
   const DAYS = {
     Chest: ['bench', 'idb', 'pec', 'push', 'lat'], Back: ['pull', 'row', 'rfly', 'curl', 'ham'],
-    Legs: ['hack', 'ext', 'lcurl', 'calf'], Upper: ['idb', 'pull', 'ohp', 'pre', 'ohx'], ChestLegs: ['bench', 'idb', 'pec', 'ext', 'lcurl', 'calf']
+    Legs: ['hack', 'ext', 'calf', 'lcurl'], Upper: ['idb', 'pull', 'ohp', 'pre', 'ohx'], ChestLegs: ['bench', 'idb', 'pec', 'ext', 'calf']
   };
   const round = (w, small) => small ? Math.round(w / 2.5) * 2.5 : Math.round(w / 5) * 5;
   const exercise = (key, wk, college) => {
-    const [name, base, gain, db, stall] = L[key];
+    // each lift's randomness depends only on the lift and week, so changing one day's exercises doesn't reshuffle the rest
+    seed = 7 + wk * 131 + (college ? 17 : 0) + [...key].reduce((n, ch) => n * 31 + ch.charCodeAt(0), 0) % 100000;
+    rnd(); rnd();
+    const [name, base, gain, db, stall, hidden] = L[key];
     let top = base + gain * wk + (rnd() - 0.5) * gain * 2;
-    if (stall) top = base + 10;
+    if (stall || hidden) top = base + 10;
     if (college) top *= 1.3;
     const small = top < 40;
     const t = round(top, small), w1 = round(top * 0.85, small);
     const r = stall ? 8 : 7 + Math.floor(rnd() * 3);
     const set = (weight, reps, rir) => ({ weight, perDB: !!db, reps, repsText: String(reps), rir, note: '', comment: '' });
+    if (hidden) { const left = wk >= 14 ? '2' : wk >= 12 ? '1' : '0'; return { name, sets: [set(w1, 12, '2-3'), set(t, 10, left), set(t, 8, left)] }; }
     return { name, sets: [set(w1, 12, rnd() < 0.5 ? '2-3' : '2'), set(t, r, rnd() < 0.5 ? '1' : '0-1'), set(t, Math.max(4, r - 2 + Math.floor(rnd() * 2)), '0')] };
   };
   const workouts = [];
@@ -154,10 +158,10 @@ function buildDemo() {
     const mon = addDays(start, 7 * wk);
     // most weeks: chest, back, legs (+ upper every other week). Some weeks legs get done on
     // chest day instead, and one week legs is skipped altogether.
-    const legsOnChest = wk === 3 || wk === 9 || wk === 14, skipLegs = wk === 11;
+    const legsOnChest = wk === 3 || wk === 9 || wk === 15, skipLegs = wk === 11;
     const plan = [[0, legsOnChest ? 'ChestLegs' : 'Chest'], [2, 'Back']];
     if (!legsOnChest && !skipLegs) plan.push([4, 'Legs']);
-    if (wk % 2 === 1 || wk === 14) plan.push([5, 'Upper']);
+    if (wk % 2 === 1 || wk === 15) plan.push([5, 'Upper']);
     plan.forEach(([off, day]) => {
       const date = addDays(mon, off);
       if (date > today) return;
@@ -671,7 +675,15 @@ function setText(s) {
 }
 
 /* Compare a set being typed with the same set number last time. */
-function compareSet(weight, reps, last) {
+/* Hidden progress: the same weight and reps with more reps in reserve means the set got easier,
+   so you got stronger even though the numbers didn't move. Needs RIR on both sets, and at least
+   1 more rep left (ranges like "0-1" count as their middle). */
+const EASIER_RIR = 1;
+function rirGain(rir, last) {
+  const a = rirValue(rir), b = last ? rirValue(last.rir) : null;
+  return a == null || b == null ? 0 : a - b;
+}
+function compareSet(weight, reps, last, rir) {
   if (!last || last.weight == null) return null;
   const w = parseFloat(weight), r = parseInt(reps, 10);
   if (isNaN(w)) return null;
@@ -679,12 +691,16 @@ function compareSet(weight, reps, last) {
   let score = 0;
   const dw = w - last.weight;
   if (dw !== 0) { parts.push((dw > 0 ? '+' : '−') + fmtNum(Math.abs(dw)) + ' lb'); score += Math.sign(dw) * 2; }
+  let dr = 0;
   if (!isNaN(r) && last.reps != null) {
-    const dr = r - last.reps;
+    dr = r - last.reps;
     if (dr !== 0) { parts.push((dr > 0 ? '+' : '−') + Math.abs(dr) + ' reps'); score += Math.sign(dr); }
   }
-  if (!parts.length) return { cls: 'same', text: 'Same as last' };
-  return { cls: score > 0 ? 'up' : (score < 0 ? 'down' : 'same'), text: parts.join(', ') };
+  const gain = rirGain(rir, last);
+  const easier = gain >= EASIER_RIR && dw >= 0 && dr >= 0;
+  const g = fmtNum(Math.round(gain * 2) / 2);
+  if (!parts.length) return easier ? { cls: 'up easier', easier: true, text: 'Easier: +' + g + ' RIR' } : { cls: 'same', text: 'Same as last' };
+  return { cls: score > 0 ? 'up' : (score < 0 ? 'down' : 'same'), easier, text: parts.join(', ') + (easier ? ', easier' : '') };
 }
 
 
@@ -1103,12 +1119,20 @@ function weightStep(w, perDB) {
   return w >= 200 ? 10 : 5;
 }
 const roundTo = (v, step) => Math.round(v / step) * step;
+/* sets in session b that felt easier than the same set in session a (same or more weight and reps, 1+ more RIR) */
+function easierSets(a, b) {
+  if (!a || !b) return 0;
+  return b.sets.reduce((n, s, j) => { const c = compareSet(s.weight, s.reps, a.sets[j], s.rir); return n + (c && c.easier ? 1 : 0); }, 0);
+}
 function plateauInfo(data, name, gym, beforeDate) {
   let sess = sessionsFor(data, name, gym).filter(x => x.date < beforeDate);
   for (let i = sess.length - 1; i > 0; i--) if (daysBetween(sess[i - 1].date, sess[i].date) >= BREAK_DAYS) { sess = sess.slice(i); break; }
   if (sess.length < STALL_SESSIONS + 1) return null;
   const recent = sess.slice(-STALL_SESSIONS);
   const before = Math.max(...sess.slice(0, -STALL_SESSIONS).map(x => x.e1rm));
+  // sets getting easier at the same numbers is progress too, so that isn't a plateau
+  const n = sess.length;
+  if (recent.some((x, k) => easierSets(sess[n - STALL_SESSIONS + k - 1], x))) return null;
   return Math.max(...recent.map(x => x.e1rm)) <= before ? { sessions: STALL_SESSIONS, since: recent[0].date } : null;
 }
 function suggestFor(data, name, gym, date, excludeId, setsBeforeNow) {
@@ -1174,6 +1198,7 @@ function suggestExercises(data, plan) {
   const today = plan.date;
   const inPlan = new Set(plan.exercises.map(e => canon(data, e.name)));
   const { vol } = muscleVolume(data, addDays(today, -7), addDays(today, -1));
+  const past = Object.assign({}, vol);   // past 7 days only, before today's plan is added
   plan.exercises.forEach(e => {
     const n = e.sets.length;
     Object.entries(musclesOf(data, e.name)).forEach(([m, k]) => { vol[m] += n * k; });
@@ -1212,8 +1237,29 @@ function suggestExercises(data, plan) {
     used.add(alt.name);
     out.push({ kind: 'swap', index: i, from: name, name: alt.name, known: alt.known, why: name + ' hasn\'t improved in ' + st.sessions + ' sessions. A new exercise for the same muscle can restart progress.' });
   });
-  // muscles in the low zone (under 5 hard sets) this week
   const tg = muscleTargets(data);
+  // exercise order: what you do first gets your best effort, so the lowest muscle this week
+  // should come early. Only suggested when its exercise sits 2+ places later than the first
+  // exercise you haven't started yet (started ones can't move back in time).
+  const started = e => e.sets.some(s => !s.planned && s.weight !== '' && s.weight != null && s.reps !== '' && s.reps != null);
+  const front = plan.exercises.findIndex(e => !started(e));
+  if (front >= 0) {
+    // small accessory muscles (forearms, abs) aren't worth reshuffling a workout for
+    const low = muscles.filter(m => m !== 'forearms' && m !== 'abs' && tg[m].why !== 'off' && past[m] < tg[m].solid).sort((a, b) => past[a] - past[b]);
+    for (const m of low) {
+      const i = plan.exercises.findIndex((e, k) => k >= front && !started(e) && e.name.trim() && mainMuscle(data, e.name) === m);
+      // never ahead of a lift that uses this muscle as a helper (tired triceps make a worse bench press)
+      let to = front;
+      plan.exercises.forEach((e, k) => { if (k < i && e.name.trim() && musclesOf(data, e.name)[m] > 0 && musclesOf(data, e.name)[m] < 1) to = Math.max(to, k + 1); });
+      if (i >= to + 2) {
+        out.push({ kind: 'order', index: i, to, muscle: m, name: canon(data, plan.exercises[i].name), known: true,
+          why: MUSCLES[m].name + ' got the least work in the past 7 days (' + fmtNum(Math.round(past[m] * 2) / 2) + ' hard sets). What you do first gets your best effort, and today\'s targets adjust.' });
+        break;
+      }
+      if (i >= 0 && i < front + 2) break;   // the lowest muscle is already near the front
+    }
+  }
+  // muscles in the low zone (under 5 hard sets) this week
   muscles.map(m => ({ m, have: vol[m] })).filter(x => tg[x.m].why !== 'off' && x.have < tg[x.m].solid)
     .sort((a, b) => a.have - b.have)
     .forEach(({ m, have }) => {
