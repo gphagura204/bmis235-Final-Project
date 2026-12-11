@@ -691,3 +691,9 @@ html { scroll-behavior: smooth; }
 /* what works for you: one quiet line under a lift's stats */
 .ch-works { margin: 10px 0 0; font-size: 13.5px; color: var(--muted); line-height: 1.5; }
 .ch-works b { color: var(--text); font-weight: 600; margin-right: 4px; }
+
+/* calendar: each lift vs your last session of it */
+.vsprev { float: right; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; margin-left: 8px; font-variant-numeric: tabular-nums; }
+.vsprev.up { color: #86efac; background: rgba(134, 239, 172, .10); }
+.vsprev.down { color: #fca5a5; background: rgba(252, 165, 165, .10); }
+.vsprev.flat { color: var(--muted); background: rgba(141, 151, 168, .10); font-weight: 500; }

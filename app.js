@@ -621,7 +621,18 @@ function initCalendar() {
     if (!list.length) { detail.innerHTML = '<p class="lead" style="margin:0">Click a gym day to see its workout.</p>'; return; }
     detail.innerHTML = list.map(w => {
       const info = dayInfo(data, w);
-      const exs = w.exercises.map(ex => '<li>' + groupTag(muscleOf(data, ex.name)) + ' <b>' + esc(canon(data, ex.name)) + '</b>' +
+      // each lift against your last session of it at this gym (light days aren't compared)
+      const vs = ex => {
+        if (w.light || isLight(w)) return '';
+        const s = sessionsFor(data, ex.name, w.gym).filter(x => !x.light);
+        const i = s.findIndex(x => x.date === w.date);
+        if (i < 1) return '';
+        const wk = Math.round(daysBetween(s[i - 1].date, w.date) / 7);
+        if (daysBetween(s[i - 1].date, w.date) >= BREAK_DAYS) return '<span class="vsprev flat">back from ' + wk + ' wk off</span>';
+        const d = s[i].e1rm - s[i - 1].e1rm;
+        return '<span class="vsprev ' + (d >= 2 ? 'up' : d <= -2 ? 'down' : 'flat') + '" data-prev="' + fmtDate(s[i - 1].date) + '">' + (d >= 2 ? '▲ ' + d : d <= -2 ? '▼ ' + (-d) : 'same') + '</span>';
+      };
+      const exs = w.exercises.map(ex => '<li>' + vs(ex) + groupTag(muscleOf(data, ex.name)) + ' <b>' + esc(canon(data, ex.name)) + '</b>' +
         (ex.warmup ? ' <span class="wnote">(' + esc(ex.warmup) + ')</span>' : '') +
         '<div class="setline">' + realSets(ex).map(setText).map(esc).join(' &nbsp;|&nbsp; ') + '</div></li>').join('');
       return '<div style="margin-bottom:18px"><h3><span class="daydot" style="background:' + blendColor(info.counts) + '"></span>' + esc(info.label) + '</h3>' +
@@ -1343,6 +1354,24 @@ function initImport() {
   reviewList.addEventListener('click', e => { if (e.target.id === 'reviewAllBtn') { reviewAll = true; renderReview(); } });
   document.getElementById('yearInput').value = new Date().getFullYear();
 
+  // one tap: paste what you copied from your notes app and read it (where the browser allows reading the clipboard)
+  const pasteBtn = document.getElementById('pasteBtn');
+  if (pasteBtn && navigator.clipboard && navigator.clipboard.readText && window.isSecureContext) {
+    pasteBtn.hidden = false;
+    document.getElementById('readBtn').classList.add('ghost');
+    pasteBtn.onclick = async () => {
+      const box = document.getElementById('notesInput');
+      try {
+        const t = await navigator.clipboard.readText();
+        if (!t.trim()) { document.getElementById('importMsg').innerHTML = msgHTML('Nothing copied yet. Copy your workouts in your notes app first.', true); return; }
+        box.value = t;
+        document.getElementById('readBtn').click();
+      } catch (e) {
+        document.getElementById('importMsg').innerHTML = msgHTML('Couldn\'t paste automatically. Paste into the box above instead.', true);
+        box.focus();
+      }
+    };
+  }
   document.getElementById('readBtn').onclick = () => {
     const text = document.getElementById('notesInput').value;
     const year = parseInt(document.getElementById('yearInput').value, 10) || new Date().getFullYear();
@@ -1715,6 +1744,10 @@ const TIPS = [
   ['.dplus', 'Also trained: at least 35% of that workout\'s sets'],
   ['.daydot', 'This day\'s color: a mix of the muscle groups you trained'],
   ['.cardionote', 'Cardio is noted but not counted in sets or muscle balance'],
+  ['.vsprev.up', 'Estimated max went up (lb) since your last session of this lift at this gym'],
+  ['.vsprev.down', 'Estimated max went down (lb) since your last session of this lift at this gym'],
+  ['.vsprev.flat', 'Compared with your last session of this lift at this gym'],
+  ['#pasteBtn', 'Pastes what you copied from your notes app and reads it in one tap'],
   // progress
   ['.planbox summary', 'Your weekly plan. Tap to change it'],
   ['.zk.z-none', 'Part of your plan, but no hard sets logged'],
