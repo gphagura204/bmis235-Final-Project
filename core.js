@@ -1243,6 +1243,8 @@ function suggestExercises(data, plan) {
   // exercise you haven't started yet (started ones can't move back in time).
   const started = e => e.sets.some(s => !s.planned && s.weight !== '' && s.weight != null && s.reps !== '' && s.reps != null);
   const front = plan.exercises.findIndex(e => !started(e));
+  const dayType = plan.type || dayInfo(data, { exercises: plan.exercises.map(e => ({ name: e.name, sets: e.sets.filter(x => x.weight !== '' || x.reps !== '') })) }).primary;
+  const anchor = { Chest: 'chest', Back: 'back', Legs: 'quads' }[dayType];
   if (front >= 0) {
     // small accessory muscles (forearms, abs) aren't worth reshuffling a workout for
     const low = muscles.filter(m => m !== 'forearms' && m !== 'abs' && tg[m].why !== 'off' && past[m] < tg[m].solid).sort((a, b) => past[a] - past[b]);
@@ -1250,9 +1252,13 @@ function suggestExercises(data, plan) {
       const i = plan.exercises.findIndex((e, k) => k >= front && !started(e) && e.name.trim() && mainMuscle(data, e.name) === m);
       // never ahead of a lift that uses this muscle as a helper (tired triceps make a worse bench press)
       let to = front;
+      // on chest, back and legs days the day's main lift stays first (bench, pulldown/row, hack squat);
+      // upper days are the catch-all, so anything can move up there
+      const anchorAt = anchor ? plan.exercises.findIndex(e => e.name.trim() && mainMuscle(data, e.name) === anchor) : -1;
+      if (anchorAt >= 0 && anchorAt !== i) to = Math.max(to, anchorAt + 1);
       plan.exercises.forEach((e, k) => { if (k < i && e.name.trim() && musclesOf(data, e.name)[m] > 0 && musclesOf(data, e.name)[m] < 1) to = Math.max(to, k + 1); });
       if (i >= to + 2) {
-        out.push({ kind: 'order', index: i, to, muscle: m, name: canon(data, plan.exercises[i].name), known: true,
+        out.push({ kind: 'order', index: i, to, after: to > 0 ? canon(data, plan.exercises[to - 1].name) : '', muscle: m, name: canon(data, plan.exercises[i].name), known: true,
           why: MUSCLES[m].name + ' got the least work in the past 7 days (' + fmtNum(Math.round(past[m] * 2) / 2) + ' hard sets). What you do first gets your best effort, and today\'s targets adjust.' });
         break;
       }

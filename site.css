@@ -680,3 +680,10 @@ footer .wrap { display: flex; align-items: center; justify-content: space-betwee
 .samplesw[aria-checked="true"] .knob { background: var(--accent); }
 .samplesw[aria-checked="true"] .knob::after { transform: translateX(13px); background: var(--accent-ink); }
 .samplesw:hover { color: var(--text); }
+
+/* jump links on Progress */
+.jump { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 14px; }
+.jump a { font-size: 13px; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); text-decoration: none; }
+.jump a:hover, .jump a:focus-visible { color: var(--text); border-color: var(--muted); }
+html { scroll-behavior: smooth; }
+#recapBlock, #balanceBlock, #liftsBlock, #chartBlock { scroll-margin-top: 12px; }

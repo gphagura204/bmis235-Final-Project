@@ -237,7 +237,7 @@ function initLog() {
       : '<button class="btn small" data-act="sg-swap" data-i="' + x.index + '" data-name="' + esc(x.name) + '">Swap</button>';
     const title = x => x.kind === 'add' ? 'Add <b>' + esc(x.name) + '</b>' + (x.known ? '' : ' <span class="dim">(new for you)</span>')
       : x.kind === 'set' ? 'Add a set to <b>' + esc(x.name) + '</b>'
-      : x.kind === 'order' ? 'Do <b>' + esc(x.name) + '</b> ' + (x.to === 0 ? 'first' : 'earlier')
+      : x.kind === 'order' ? 'Do <b>' + esc(x.name) + '</b> ' + (x.to === 0 ? 'first' : 'right after ' + esc(x.after))
       : 'Swap <b>' + esc(x.from) + '</b> for <b>' + esc(x.name) + '</b>';
     return '<details class="suggest"' + (open ? ' open' : '') + '><summary class="sg-head"><b>Suggested for today</b> <span class="sg-count">' + list.length + '</span>' +
       '<span class="dim sg-sub">based on your past 7 days</span></summary>' +
@@ -302,8 +302,11 @@ function initLog() {
     if (t.dataset.f && card) {
       const i = +card.dataset.ex, j = +t.closest('[data-set]').dataset.set;
       const set = draft.exercises[i].sets[j];
+      const wasDone = isDone(set);
       set[t.dataset.f] = t.value;
+      // typing what you did counts the set as done; a ✓ right after that confirms it instead of undoing it
       set.planned = false;
+      if (!wasDone && isDone(set)) set.typed = true;
       saveDraft(draft);
       refreshRow(i, j);
     } else if (t.classList.contains('exname') && card) {
@@ -402,9 +405,10 @@ function initLog() {
     if (act === 'check') {
       const tr = b.closest('[data-set]'), j = +tr.dataset.set;
       const s = draft.exercises[i].sets[j];
-      if (isDone(s)) s.planned = true;
+      if (isDone(s) && s.typed) s.typed = false;          // typed, then ✓: keep it done
+      else if (isDone(s)) s.planned = true;              // ✓ on a checked set: undo
       else if (s.weight === '' || s.reps === '') { tr.querySelector(s.weight === '' ? '[data-f="weight"]' : '[data-f="reps"]').focus(); return; }
-      else s.planned = false;
+      else { s.planned = false; s.typed = false; }
       saveDraft(draft);
       refreshRow(i, j);
       return;
