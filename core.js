@@ -144,6 +144,8 @@ function buildDemo() {
     rnd(); rnd();
     const [name, base, gain, db, stall, hidden] = L[key];
     let top = base + gain * wk + (rnd() - 0.5) * gain * 2;
+    // preacher curl moves to every other week later on and slips a little, so "What works for you" has two gap lengths to compare
+    if (key === 'pre' && wk > 7) top = base + gain * 7 - (wk - 7) * 1.2 + (rnd() - 0.5) * gain;
     if (stall || hidden) top = base + 10;
     if (college) top *= 1.3;
     const small = top < 40;
@@ -166,8 +168,10 @@ function buildDemo() {
       const date = addDays(mon, off);
       if (date > today) return;
       const college = (wk === 5 || wk === 12) && (day === 'Chest' || day === 'Back');
+      // early on, preacher curls also end back day (weekly); later only on upper days (every other week)
+      const keys = day === 'Back' && wk <= 7 && !college ? DAYS[day].concat('pre') : DAYS[day];
       workouts.push({ id: 'demo-' + date, demo: true, date, gym: college ? DEMO_GYM_2 : DEFAULT_GYM, type: null, note: '', cardio: '',
-        exercises: DAYS[day].map(k => exercise(k, wk, college)) });
+        exercises: keys.map(k => exercise(k, wk, college)) });
     });
   }
   return { workouts, demo: true, keyV: KEY_VERSION, gyms: [DEFAULT_GYM, DEMO_GYM_2] };
@@ -1128,6 +1132,20 @@ const roundTo = (v, step) => Math.round(v / step) * step;
 function easierSets(a, b) {
   if (!a || !b) return 0;
   return b.sets.reduce((n, s, j) => { const c = compareSet(s.weight, s.reps, a.sets[j], s.rir); return n + (c && c.easier ? 1 : 0); }, 0);
+}
+/* What works for you: how this lift moved after short vs longer gaps between sessions
+   (estimated max, session to session). Breaks of 6+ weeks are left out. Needs 4+ of each. */
+const SHORT_GAP = 7;
+function gapInsight(sess) {
+  const short = [], long = [];
+  for (let i = 1; i < sess.length; i++) {
+    const gap = daysBetween(sess[i - 1].date, sess[i].date);
+    if (gap >= BREAK_DAYS) continue;
+    (gap <= SHORT_GAP ? short : long).push(sess[i].e1rm - sess[i - 1].e1rm);
+  }
+  if (short.length < 4 || long.length < 4) return null;
+  const avg = a => a.reduce((n, x) => n + x, 0) / a.length;
+  return { short: avg(short), long: avg(long), nShort: short.length, nLong: long.length };
 }
 function plateauInfo(data, name, gym, beforeDate) {
   let sess = sessionsFor(data, name, gym).filter(x => x.date < beforeDate);

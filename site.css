@@ -687,3 +687,7 @@ footer .wrap { display: flex; align-items: center; justify-content: space-betwee
 .jump a:hover, .jump a:focus-visible { color: var(--text); border-color: var(--muted); }
 html { scroll-behavior: smooth; }
 #recapBlock, #balanceBlock, #liftsBlock, #chartBlock { scroll-margin-top: 12px; }
+
+/* what works for you: one quiet line under a lift's stats */
+.ch-works { margin: 10px 0 0; font-size: 13.5px; color: var(--muted); line-height: 1.5; }
+.ch-works b { color: var(--text); font-weight: 600; margin-right: 4px; }

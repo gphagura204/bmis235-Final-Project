@@ -1182,6 +1182,19 @@ function initProgress() {
         : stat(brk ? 'change since ' + fmtDate(sess[brk.at].date) + ', when you came back from ' + brk.weeks + ' weeks off' : 'change since ' + fmtDate(sess[0].date), sess.length > 1 ? '<span class="delta ' + (d > 0 ? 'up' : d < 0 ? 'down' : 'flat') + '">' + (d > 0 ? '▲ +' : d < 0 ? '▼ −' : '■ ') + fmtVal(Math.abs(d)) + ' lb</span>' : '—')) +
       stat('sessions', sess.length);
     headEl.append(h, tiles);
+    // what works for you: this lift after short vs longer gaps, from your own history (all of it, not just the range shown)
+    const gi = gapInsight(allSess);
+    if (gi) {
+      const lb = v => (v >= 0 ? 'up ' : 'down ') + fmtVal(Math.abs(Math.round(v * 2) / 2)) + ' lb';
+      const ref = Math.max(2, allSess[allSess.length - 1].e1rm * 0.015);
+      const p = document.createElement('p');
+      p.className = 'ch-works';
+      p.innerHTML = '<b>What works for you</b> ' + (Math.abs(gi.short - gi.long) < ref
+        ? 'The gap between sessions made little difference for this lift.'
+        : 'With 7 days or less between sessions, your estimated max went ' + lb(gi.short) + ' per session on average. With longer gaps, it went ' + lb(gi.long) + '.');
+      p.title = 'From your own history: the average change in estimated max from one session to the next, split by days in between (' + gi.nShort + ' and ' + gi.nLong + ' sessions). Breaks of 6+ weeks are left out. A pattern, not a guarantee.';
+      headEl.append(p);
+    }
 
     chartEl.textContent = '';
     if (sess.length < 2) {
