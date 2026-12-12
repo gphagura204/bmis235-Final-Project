@@ -598,7 +598,8 @@ function initCalendar() {
     const weekISO = weekAgo.getFullYear() + '-' + String(weekAgo.getMonth() + 1).padStart(2, '0') + '-' + String(weekAgo.getDate()).padStart(2, '0');
     const lastWeek = new Set(data.workouts.filter(w => w.date >= weekISO && w.date <= today).map(w => w.date)).size;
     const monthDays = new Set(inMonth.map(w => w.date)).size;
-    const weeksInMonth = days / 7;
+    // this month so far counts only the days gone by (at least a week), so mid-month isn't understated
+    const weeksInMonth = (today.startsWith(monthKey(y, m)) ? Math.max(7, +today.slice(8, 10)) : days) / 7;
     document.getElementById('weekGoal').innerHTML = data.workouts.length ? weekGoalHTML(data) : '';
     document.getElementById('stats').innerHTML =
       '<div class="stat"><b>' + monthDays + '</b><span>gym days in ' + MONTH_NAMES[m] + '</span></div>' +
