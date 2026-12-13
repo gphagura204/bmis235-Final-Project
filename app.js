@@ -119,16 +119,17 @@ function initLog() {
     return { last, ref };
   }
 
+  /* your last workout of a day type, as blank exercises ready for today's targets */
+  function templateFor(type, gym) {
+    const tpl = type ? lastOfType(data, type, gym) : null;
+    return tpl ? tpl.exercises.filter(ex => realSets(ex).length).map(ex => ({
+      name: canon(data, ex.name),
+      sets: realSets(ex).map(s => Object.assign(blankSet(), { perDB: !!s.perDB }))
+    })) : [];
+  }
   function startDraft(type, date, gym) {
     pasteMsg = '';
-    const tpl = type ? lastOfType(data, type, gym) : null;
-    draft = {
-      id: null, date: date, gym: gym, type: type || null,
-      exercises: tpl ? tpl.exercises.filter(ex => realSets(ex).length).map(ex => ({
-        name: canon(data, ex.name),
-        sets: realSets(ex).map(s => Object.assign(blankSet(), { perDB: !!s.perDB }))
-      })) : []
-    };
+    draft = { id: null, date: date, gym: gym, type: type || null, exercises: templateFor(type, gym) };
     retarget();
     saveDraft(draft);
     render();
@@ -349,7 +350,17 @@ function initLog() {
     }
     if (!draft) return;
     if (t.classList.contains('exname')) { retarget(); saveDraft(draft); render(); return; }
-    if (t.dataset.d) { draft[t.dataset.d] = t.value || (t.dataset.d === 'type' ? null : t.value); retarget(); saveDraft(draft); render(); }
+    if (t.dataset.d) {
+      draft[t.dataset.d] = t.value || (t.dataset.d === 'type' ? null : t.value);
+      // switching the day on a new workout loads that day's exercises; anything you've already
+      // done stays. (On a saved workout it only relabels the day.)
+      if (t.dataset.d === 'type' && draft.type && !draft.id) {
+        const kept = draft.exercises.filter(ex => ex.name.trim() && ex.sets.some(isDone));
+        const have = new Set(kept.map(ex => canon(data, ex.name)));
+        draft.exercises = kept.concat(templateFor(draft.type, draft.gym).filter(ex => !have.has(ex.name)));
+      }
+      retarget(); saveDraft(draft); render();
+    }
   });
 
   root.addEventListener('click', e => {
@@ -1691,7 +1702,7 @@ const TIPS = [
   ['[data-act="sg-move"]', 'Move it earlier in today\'s workout. Targets for every exercise adjust to the new order'],
   ['[data-act="save"]', 'Save the sets you finished'],
   ['[data-act="discard"]', 'Throw this workout away'],
-  ['[data-d="type"]', 'Auto picks the day from what you log'],
+  ['[data-d="type"]', 'Switching loads that day\'s exercises (sets you\'ve done stay). Auto picks the day from what you log'],
   ['[data-copy]', 'Copy this workout in your notes format'],
   ['[data-del]', 'Delete this workout'],
   ['a[href^="log.html?edit"]', 'Change this workout'],
