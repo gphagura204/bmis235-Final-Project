@@ -1670,6 +1670,16 @@ function initImport() {
 
 /* ---------- start the right page ---------- */
 /* while the sample workouts are showing, a small note on every page says so */
+/* while presenting: opening the slide adds a "← Slide" link to the menu (this tab only) */
+(function deckBack() {
+  let on = false; try { on = sessionStorage.getItem('liftlog.deck') === '1'; } catch (e) {}
+  const nav = document.querySelector('nav.menu');
+  if (!on || !nav) return;
+  const a = document.createElement('a');
+  a.href = 'presentation.html'; a.className = 'deckback'; a.textContent = '← Slide';
+  nav.appendChild(a);
+})();
+
 (function demoBanner() {
   const main = document.querySelector('main');
   // the sample data switch, in the footer of every page
@@ -1711,6 +1721,7 @@ const TIPS = [
   ['#prevMonth', 'Previous month'], ['#nextMonth', 'Next month'],
   ['#recapToggle', 'Hide or show this summary'], ['.recap-mini', 'This stretch: lifts up ▲, down ▼, new bests ★, hidden progress ◆'],
   ['#monthPick', 'Jump to any month and year'],
+  ['.deckback', 'Back to the presentation slide'],
   ['[data-range]', 'How far back the chart goes'],
   ['#prevWeek', 'Earlier week'], ['#nextWeek', 'Later week'],
   ['[data-span="4"]', 'Average of the last 4 weeks. Steadier if you train each muscle about once a week'],

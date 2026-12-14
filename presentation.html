@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<!--
+  Author: Nihal
+  Course: BMIS 235 - Final Project
+  The two-minute presentation: one landing slide (name, problem, two cards) and a takeaways slide.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="author" content="Nihal">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0e13">
+<title>Presentation · Lift Log</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --bg: #0b0e13; --surface: #141922; --surface-2: #1a202b; --line: #262e3c; --line-2: #323b4c;
+    --text: #e8ecf2; --muted: #8d97a8; --accent: #c6f45b; --accent-ink: #0b0e13; --todo: #ffc65c;
+    --head: "Space Grotesk", "Manrope", system-ui, sans-serif;
+    --body: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: var(--body); }
+  body { overflow: hidden; }
+  a { color: inherit; }
+
+  /* a 1600 x 900 slide, scaled to fit any screen */
+  .stage { position: absolute; left: 50%; top: 50%; width: 1600px; height: 900px; transform-origin: 0 0;
+    padding: 84px 112px 80px; display: flex; flex-direction: column; }
+  .slide { display: none; flex: 1; flex-direction: column; min-height: 0; }
+  .slide.on { display: flex; }
+
+  .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 40px;
+    padding-bottom: 22px; border-bottom: 3px solid var(--text); }
+  .name { font-family: var(--head); font-weight: 700; font-size: 84px; line-height: .95; letter-spacing: -.02em; margin: 0; }
+  .course { font-family: var(--head); font-weight: 600; font-size: 27px; color: var(--muted); margin: 0 0 6px; white-space: nowrap; }
+  .course b { color: var(--accent); font-weight: 600; }
+
+  .grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 560px; gap: 72px; padding-top: 46px; }
+  .lines { display: flex; flex-direction: column; justify-content: space-between; gap: 22px; }
+  .line { border-left: 6px solid var(--accent); padding: 2px 0 2px 30px; }
+  .label { font-weight: 800; font-size: 22px; color: var(--accent); margin: 0 0 6px; letter-spacing: .01em; }
+  .text { font-size: 21px; line-height: 1.45; color: var(--text); margin: 0; }
+
+  .cards { display: flex; flex-direction: column; gap: 30px; }
+  .card { flex: 1; display: flex; flex-direction: column; justify-content: center; text-decoration: none;
+    border-radius: 22px; padding: 34px 42px; transition: transform .15s ease, box-shadow .15s ease; }
+  .card:hover, .card:focus-visible { transform: translateY(-3px); box-shadow: 0 18px 40px rgba(0,0,0,.45); outline: none; }
+  .card:focus-visible { box-shadow: 0 0 0 4px var(--bg), 0 0 0 8px var(--accent); }
+  .card .kick { font-weight: 800; font-size: 22px; margin: 0 0 8px; opacity: .8; }
+  .card .title { font-family: var(--head); font-weight: 700; font-size: 60px; line-height: 1.02; margin: 0 0 14px; letter-spacing: -.01em; }
+  .card .sub { font-size: 23px; line-height: 1.4; margin: 0; }
+  .card.solution { background: var(--accent); color: var(--accent-ink); }
+  .card.takeaways { background: var(--surface-2); color: var(--text); border: 2px solid var(--line-2); }
+  .card.takeaways .sub { color: #c3cad6; }
+  .arrow { display: inline-block; transition: transform .15s ease; }
+  .card:hover .arrow { transform: translateX(6px); }
+
+  /* takeaways slide */
+  .tk { display: grid; grid-template-columns: repeat(3, 1fr); align-content: start; gap: 36px; padding-top: 50px; min-height: 0; }
+  .tk .item { background: var(--surface); border: 1px solid var(--line); border-top: 6px solid var(--accent);
+    border-radius: 20px; padding: 32px 34px; }
+  .tk .label { font-size: 24px; margin-bottom: 16px; }
+  .tk .text { font-size: 25px; line-height: 1.45; }
+  .todo { color: var(--todo); font-style: italic; }
+  .back { align-self: flex-start; margin-top: auto; font-weight: 700; font-size: 22px; color: var(--muted);
+    text-decoration: none; border-bottom: 2px solid transparent; }
+  .back:hover, .back:focus-visible { color: var(--text); border-color: var(--accent); outline: none; }
+
+  /* phones (portrait): a normal page instead of a scaled slide */
+  @media (max-width: 760px) and (orientation: portrait) {
+    html, body { height: auto; overflow: visible; }
+    .stage { position: static; width: auto; height: auto; transform: none; padding: 28px 20px 40px; }
+    .name { font-size: 44px; }
+    .top { flex-direction: column; align-items: flex-start; gap: 10px; }
+    .course { font-size: 17px; }
+    .grid, .tk { grid-template-columns: 1fr; gap: 26px; padding-top: 26px; }
+    .text { font-size: 17px; }
+    .card { padding: 24px 26px; }
+    .card .title { font-size: 38px; }
+    .card .sub, .label { font-size: 17px; }
+    .tk .text { font-size: 18px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .card, .arrow { transition: none; } }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+
+  <!-- Landing slide: name, the three-line problem (word for word from the home page), two cards -->
+  <section class="slide" id="home" aria-label="Landing slide">
+    <header class="top">
+      <h1 class="name">Nihal</h1>
+      <p class="course">BMIS 235 · Final Project · <b>Lift Log</b></p>
+    </header>
+    <div class="grid">
+      <div class="lines">
+        <div class="line">
+          <p class="label">The problem</p>
+          <p class="text">I track my workout in my notes app on my phone which is simple to do but doesn't provide me with much feedback or analysis about my progress. It doesn't tell me what I've become stronger in without manually having to scroll up and compare with past entries.</p>
+        </div>
+        <div class="line">
+          <p class="label">How I found it</p>
+          <p class="text">I have tried using dedicated gym tracking apps but have found them to be inconvenient to use, they don't always line up well with what I want or they require a lot of setup instead of being able to drop my current workouts into that and continuing from there.</p>
+        </div>
+        <div class="line">
+          <p class="label">What "fixed" looks like</p>
+          <p class="text">I would be able to easily copy and paste my workout data into the website and see where I improved compared to my past workout at a glance, along with graphs and diagrams that help me visualize the data and feedback and suggestions for my future workout.</p>
+        </div>
+      </div>
+      <div class="cards">
+        <a class="card solution" href="import.html" id="solutionCard">
+          <p class="kick">Card 1</p>
+          <p class="title">The solution <span class="arrow">→</span></p>
+          <p class="sub">Lift Log: paste workouts from your notes, see what got stronger.</p>
+        </a>
+        <a class="card takeaways" href="#takeaways" id="takeawaysCard">
+          <p class="kick">Card 2</p>
+          <p class="title">Takeaways <span class="arrow">→</span></p>
+          <p class="sub">What I learned, and what was hardest.</p>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Takeaways slide: Nihal's own words go in the three boxes -->
+  <section class="slide" id="takeaways" aria-label="Takeaways slide">
+    <header class="top">
+      <h1 class="name">Takeaways</h1>
+      <p class="course">Nihal · <b>Lift Log</b></p>
+    </header>
+    <div class="tk">
+      <div class="item">
+        <p class="label">What this made me think</p>
+        <p class="text"><span class="todo">Nihal: write this in your own words.</span></p>
+      </div>
+      <div class="item">
+        <p class="label">My biggest lesson</p>
+        <p class="text"><span class="todo">Nihal: write this in your own words.</span></p>
+      </div>
+      <div class="item">
+        <p class="label">The hardest part, and how I got through it</p>
+        <p class="text"><span class="todo">Nihal: write this in your own words.</span></p>
+      </div>
+    </div>
+    <a class="back" href="#">← Back to the start</a>
+  </section>
+
+</div>
+<script>
+  // the site's pages show a "Back to slide" link while presenting (this tab only)
+  try { sessionStorage.setItem('liftlog.deck', '1'); } catch (e) {}
+
+  const stage = document.getElementById('stage');
+  const phoneMQ = matchMedia('(max-width: 760px) and (orientation: portrait)');
+  function fit() {
+    if (phoneMQ.matches) { stage.style.transform = ''; return; }
+    const s = Math.min(innerWidth / 1600, innerHeight / 900);
+    stage.style.transform = 'scale(' + s + ') translate(-50%, -50%)';
+  }
+  function show() {
+    const id = location.hash === '#takeaways' ? 'takeaways' : 'home';
+    document.querySelectorAll('.slide').forEach(s => s.classList.toggle('on', s.id === id));
+    document.title = (id === 'takeaways' ? 'Takeaways' : 'Presentation') + ' · Lift Log';
+  }
+  // keys while presenting: S opens the solution, T the takeaways, Esc or ← goes back
+  addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k === 't' || (k === 'arrowright' && location.hash !== '#takeaways')) location.hash = 'takeaways';
+    else if ((k === 'escape' || k === 'arrowleft' || k === 'pageup') && location.hash) toStart();
+    else if (k === 'pagedown' && !location.hash) location.hash = 'takeaways';
+    else if (k === 's') location.href = 'import.html';
+  });
+  function toStart() { history.pushState(null, '', location.pathname + location.search); show(); }
+  document.querySelector('.back').addEventListener('click', e => { e.preventDefault(); toStart(); });
+  addEventListener('hashchange', show);
+  addEventListener('resize', fit);
+  show(); fit();
+</script>
+</body>
+</html>

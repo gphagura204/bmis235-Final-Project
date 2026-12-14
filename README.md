@@ -6,6 +6,7 @@ A workout log built to replace logging lifts in the notes app. No account, nothi
 
 ## Pages
 - `index.html`: the problem, links to the tools, and "Did it work?"
+- `presentation.html`: the two-minute presentation (a landing slide and a takeaways slide)
 - `log.html`: **Log a Workout**. Pick Chest, Back, Legs or Upper day; exercises load from the last time with those numbers next to each set, and each set shows what went up or down.
 - `calendar.html`: **Calendar** of gym days, each one color mixed from the muscle groups trained (chest + back = purple), labeled like "Chest + Legs". Click a day for the full breakdown.
 - `progress.html`: **Progress**. A graph per exercise (heaviest weight, estimated 1-rep max, or total volume) with a table of every session. A muscle balance body diagram uses the same research-based ranges for everyone; your plan (which days you aim for each week, set on that page) drives the weekly goal and which muscles you're expected to train.
