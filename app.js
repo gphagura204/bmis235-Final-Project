@@ -1267,14 +1267,35 @@ function initProgress() {
       const tx = svgEl('text', { x: pad.l - 10, y: Y(t) + 4, 'text-anchor': 'end', class: 'axis' }, svg);
       tx.textContent = fmtVal(t);
     });
-    // x labels: first, last and evenly spaced in between, skipping collisions
+    // x labels: evenly spaced calendar dates (month starts for longer spans, weeks for short ones),
+    // not one per session, so the gaps between labels match the time between them
+    const span = x1 - x0, plotW = W - pad.l - pad.r, minGap = W < 600 ? 58 : 68;
+    const isoOf = n => new Date(n * 864e5).toISOString().slice(0, 10);
+    const xTicks = [];
+    const weekStep = span <= 180 ? [7, 14, 21, 28].find(k => plotW * k / (span || 1) >= minGap) : null;
+    if (!weekStep) {
+      const step = [1, 2, 3, 6, 12].find(k => plotW * k / (span / 30.44) >= minGap) || 12;
+      let [y, m] = isoOf(x0).split('-').map(Number);
+      m++; if (m > 12) { m = 1; y++; }
+      while ((m - 1) % step) { m++; if (m > 12) { m = 1; y++; } }
+      const multiYear = isoOf(x0).slice(0, 4) !== isoOf(x1).slice(0, 4);
+      for (let guard = 0; guard < 400; guard++) {
+        const iso = y + '-' + String(m).padStart(2, '0') + '-01';
+        if (dayNum(iso) > x1) break;
+        const mon = MONTH_NAMES[m - 1].slice(0, 3);
+        xTicks.push([iso, multiYear && (m === 1 || !xTicks.length) ? mon + " '" + String(y).slice(2) : mon]);
+        m += step; while (m > 12) { m -= 12; y++; }
+      }
+    } else {
+      for (let n = x0; n <= x1; n += weekStep) xTicks.push([isoOf(n), fmtDate(isoOf(n))]);
+    }
     let lastX = -1e9;
-    sess.forEach((s, i) => {
-      const x = X(s.date);
-      if (i !== sess.length - 1 && (x - lastX < 64 || W - pad.r - x < 64)) return;
+    xTicks.forEach(([iso, label]) => {
+      const x = X(iso);
+      if (x - lastX < minGap) return;
+      svgEl('line', { x1: x, x2: x, y1: H - pad.b, y2: H - pad.b + 5, class: 'xtick' }, svg);
       const tx = svgEl('text', { x, y: H - 10, 'text-anchor': 'middle', class: 'axis' }, svg);
-      // over a long span, "Nov '25" says more than the day
-      tx.textContent = x1 - x0 > 300 ? MONTH_NAMES[+s.date.slice(5, 7) - 1].slice(0, 3) + " '" + s.date.slice(2, 4) : fmtDate(s.date);
+      tx.textContent = label;
       lastX = x;
     });
     // area wash + line
@@ -1309,7 +1330,7 @@ function initProgress() {
 
     // tooltip
     const tip = document.createElement('div');
-    tip.className = 'tip'; tip.hidden = true;
+    tip.className = 'charttip'; tip.hidden = true;
     chartEl.appendChild(tip);
     function show(i) {
       state.active = i;
@@ -1318,7 +1339,7 @@ function initProgress() {
       dots.forEach((dEl, j) => dEl.classList.toggle('hover', j === i));
       tip.textContent = '';
       const v = document.createElement('b'); v.textContent = fmtVal(s[state.metric]) + ' lb';
-      const dt = document.createElement('span'); dt.textContent = fmtDate(s.date, true);
+      const dt = document.createElement('span'); dt.textContent = fmtDate(s.date, true) + ' · ' + M.label.toLowerCase();
       const bs = document.createElement('span'); bs.className = 'tipsets'; bs.textContent = s.sets.map(x => setText(x).split(' · ')[0]).join(', ');
       const key = document.createElement('i'); key.className = 'tipkey';
       tip.append(key, v, dt, bs);
@@ -1329,14 +1350,17 @@ function initProgress() {
       tip.style.top = top + 'px';
     }
     function hide() { cross.setAttribute('visibility', 'hidden'); dots.forEach(dEl => dEl.classList.remove('hover')); tip.hidden = true; }
-    svg.addEventListener('pointermove', e => {
+    const pick = e => {
       const r = svg.getBoundingClientRect();
       const x = (e.clientX - r.left) * (W / r.width);
       let i = 0;
       pts.forEach((p, j) => { if (Math.abs(p[0] - x) < Math.abs(pts[i][0] - x)) i = j; });
       show(i);
-    });
-    svg.addEventListener('pointerleave', hide);
+    };
+    // hover on a computer; a tap shows it on a phone
+    svg.addEventListener('pointermove', pick);
+    svg.addEventListener('pointerdown', pick);
+    svg.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hide(); }); // on a phone it stays until you tap elsewhere
     svg.addEventListener('blur', hide);
     svg.addEventListener('keydown', e => {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
