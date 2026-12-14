@@ -41,13 +41,13 @@
   .mark::before { left: 9px; right: 9px; top: 16px; height: 6px; }
   .mark::after { left: 6px; top: 10px; width: 6px; height: 18px; box-shadow: 20px 0 0 var(--accent-ink); }
 
-  .cards { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(4, auto); align-content: start; column-gap: 28px; row-gap: 0; margin-top: 54px; }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(4, auto); align-content: start; column-gap: 28px; row-gap: 0; margin: 44px 0 28px; }
   .card { display: grid; grid-row: span 4; grid-template-rows: subgrid; align-content: start; position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 26px; padding: 34px 34px 38px; overflow: hidden; }
   .card::before { content: ""; position: absolute; left: 34px; top: 0; width: 72px; height: 4px; border-radius: 0 0 4px 4px; background: var(--accent); }
   .num { margin: 0 0 18px; font-family: var(--mono); font-size: 17px; font-weight: 500; letter-spacing: .06em; color: var(--muted); }
   .card h2 { margin: 0 0 10px; font-family: var(--head); font-weight: 700; font-size: 36px; line-height: 1.12; letter-spacing: -.01em; }
   .prompt { margin: 0 0 22px; font-size: 19px; line-height: 1.4; font-style: italic; color: var(--muted); }
-  .answer { margin: 0; font-size: 24px; line-height: 1.45; color: #d5dbe5; }
+  .answer { margin: 0; font-size: 23px; line-height: 1.45; color: #d5dbe5; }
   .todo { color: var(--todo); font-style: italic; }
 
   .back { align-self: flex-start; margin-top: auto; display: inline-flex; align-items: center; gap: 18px; padding: 10px 30px 10px 10px; border-radius: 999px;
@@ -110,7 +110,7 @@
       <p class="num">03</p>
       <h2>The hardest part</h2>
       <p class="prompt">What was hardest, and how did you get through it?</p>
-      <p class="answer">I thought the part about finding a problem to solve was pretty difficult for me.</p>
+      <p class="answer">I thought the part about finding a problem to solve was pretty difficult for me. I got through by doing exactly that, I looked at my daily routine and this was something that I found annoying about my workouts so that's what I decided to fix.</p>
     </section>
   </div>
   <a class="back" href="index.html"><span class="go" aria-hidden="true">←</span>Back to home</a>
