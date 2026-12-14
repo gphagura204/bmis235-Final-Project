@@ -1327,6 +1327,13 @@ function initProgress() {
       bl.textContent = 'Best ' + fmtVal(best);
     }
     chartEl.appendChild(svg);
+    // a break label that would sit on top of the Best or latest label moves down to just above the dates
+    const boxOf = el => el.getBBox();
+    const hit = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+    svg.querySelectorAll('.gaplabel').forEach(g => {
+      const others = [...svg.querySelectorAll('.bestlbl, .endlbl, .gaplabel')].filter(o => o !== g);
+      if (others.some(o => hit(boxOf(g), boxOf(o)))) g.setAttribute('y', H - pad.b - 8);
+    });
 
     // tooltip
     const tip = document.createElement('div');
