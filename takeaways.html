@@ -14,81 +14,106 @@
 <title>Takeaways · Lift Log</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <style>
   :root {
-    --bg: #0b0e13; --surface: #141922; --line: #262e3c; --text: #e8ecf2; --muted: #8d97a8;
+    --bg: #0b0e13; --surface: #141922; --surface-2: #1a202b; --line: #262e3c; --line-2: #323b4c; --text: #e8ecf2; --muted: #8d97a8;
     --accent: #c6f45b; --accent-ink: #0b0e13; --todo: #ffc65c;
     --head: "Space Grotesk", "Manrope", system-ui, sans-serif;
     --body: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: var(--body); }
+  html, body { margin: 0; height: 100%; color: var(--text); font-family: var(--body);
+    background: radial-gradient(1200px 520px at 88% -10%, rgba(198, 244, 91, .07), transparent 60%), var(--bg); }
   body { overflow: hidden; }
 
-  /* a 1600 x 900 slide, scaled to fit the window */
+  /* a 1600 x 900 slide, scaled to fit the window (same look as the home slide) */
   .stage { position: absolute; left: 50%; top: 50%; width: 1600px; height: 900px; transform-origin: 0 0; transform: translate(-50%, -50%);
-    padding: 84px 112px 80px; display: flex; flex-direction: column; }
-  .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 40px; padding-bottom: 22px; border-bottom: 3px solid var(--text); }
-  h1 { margin: 0; font-family: var(--head); font-weight: 700; font-size: 84px; line-height: .95; letter-spacing: -.02em; }
-  .who { margin: 0 0 6px; font-family: var(--head); font-weight: 600; font-size: 27px; color: var(--muted); white-space: nowrap; }
-  .who b { color: var(--accent); font-weight: 600; }
+    padding: 66px 104px 70px; display: flex; flex-direction: column; }
+  .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 40px; }
+  .kicker { margin: 0 0 12px; font-family: var(--mono); font-size: 17px; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  h1 { margin: 0; font-family: var(--head); font-weight: 700; font-size: 92px; line-height: .92; letter-spacing: -.03em; }
+  .brand { margin: 0 0 6px; display: inline-flex; align-items: center; gap: 14px; font-family: var(--head); font-weight: 700; font-size: 34px; white-space: nowrap; }
+  .mark { position: relative; display: inline-block; width: 38px; height: 38px; border-radius: 11px; background: var(--accent); box-shadow: 0 0 24px rgba(198,244,91,.35); }
+  .mark::before, .mark::after { content: ""; position: absolute; background: var(--accent-ink); border-radius: 2px; }
+  .mark::before { left: 9px; right: 9px; top: 16px; height: 6px; }
+  .mark::after { left: 6px; top: 10px; width: 6px; height: 18px; box-shadow: 20px 0 0 var(--accent-ink); }
 
-  .cards { display: grid; grid-template-columns: repeat(3, 1fr); align-content: start; gap: 34px; padding-top: 46px; }
-  .card { background: var(--surface); border: 1px solid var(--line); border-top: 6px solid var(--accent); border-radius: 20px; padding: 32px 34px 36px; }
-  .card h2 { margin: 0 0 10px; font-family: var(--head); font-weight: 700; font-size: 36px; line-height: 1.12; }
-  .prompt { margin: 0 0 18px; font-size: 19px; line-height: 1.4; font-style: italic; color: var(--muted); }
-  .answer { margin: 0; font-size: 25px; line-height: 1.45; }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(4, auto); align-content: start; column-gap: 28px; row-gap: 0; margin-top: 54px; }
+  .card { display: grid; grid-row: span 4; grid-template-rows: subgrid; align-content: start; position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 26px; padding: 34px 34px 38px; overflow: hidden; }
+  .card::before { content: ""; position: absolute; left: 34px; top: 0; width: 72px; height: 4px; border-radius: 0 0 4px 4px; background: var(--accent); }
+  .num { margin: 0 0 18px; font-family: var(--mono); font-size: 17px; font-weight: 500; letter-spacing: .06em; color: var(--muted); }
+  .card h2 { margin: 0 0 10px; font-family: var(--head); font-weight: 700; font-size: 36px; line-height: 1.12; letter-spacing: -.01em; }
+  .prompt { margin: 0 0 22px; font-size: 19px; line-height: 1.4; font-style: italic; color: var(--muted); }
+  .answer { margin: 0; font-size: 24px; line-height: 1.45; color: #d5dbe5; }
   .todo { color: var(--todo); font-style: italic; }
 
-  .back { align-self: flex-start; margin-top: auto; display: inline-flex; align-items: center; padding: 18px 30px; border-radius: 14px;
-    background: var(--accent); color: var(--accent-ink); font-weight: 800; font-size: 24px; text-decoration: none; transition: transform .15s ease; }
-  .back:hover { transform: translateX(-4px); }
+  .back { align-self: flex-start; margin-top: auto; display: inline-flex; align-items: center; gap: 18px; padding: 10px 30px 10px 10px; border-radius: 999px;
+    background: var(--surface-2); border: 2px solid var(--line-2); color: var(--text); font-weight: 800; font-size: 24px; text-decoration: none;
+    transition: border-color .18s ease, transform .18s ease; }
+  .back .go { display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-size: 28px;
+    transition: transform .18s ease; }
+  .back:hover { border-color: rgba(198, 244, 91, .5); }
+  .back:hover .go { transform: translateX(-5px) rotate(8deg); }
   .back:focus-visible { outline: 4px solid var(--accent); outline-offset: 5px; }
 
   /* phones, tablets held upright, very short windows: a normal page */
   @media (max-width: 760px), (max-height: 500px), (orientation: portrait) {
     html, body { height: auto; overflow: visible; }
     .stage { position: static; width: auto; height: auto; transform: none; padding: 28px 20px 36px; }
-    .top { flex-direction: column; align-items: flex-start; gap: 8px; }
-    h1 { font-size: 44px; }
-    .who { font-size: 16px; }
-    .cards { grid-template-columns: 1fr; gap: 16px; padding-top: 24px; }
-    .card { padding: 22px 22px 24px; }
+    .top { flex-direction: column; align-items: flex-start; gap: 14px; }
+    .kicker { font-size: 12px; margin-bottom: 8px; }
+    h1 { font-size: 48px; }
+    .brand { font-size: 20px; gap: 10px; }
+    .mark { width: 26px; height: 26px; border-radius: 8px; }
+    .mark::before { left: 6px; right: 6px; top: 11px; height: 4px; }
+    .mark::after { left: 4px; top: 7px; width: 4px; height: 12px; box-shadow: 14px 0 0 var(--accent-ink); }
+    .cards { grid-template-columns: 1fr; grid-template-rows: none; gap: 16px; margin-top: 26px; }
+    .card { display: block; padding: 24px 22px 26px; border-radius: 20px; }
+    .card::before { left: 22px; width: 56px; }
+    .num { font-size: 13px; margin-bottom: 12px; }
     .card h2 { font-size: 24px; }
-    .prompt { font-size: 15px; margin-bottom: 10px; }
+    .prompt { font-size: 15px; margin-bottom: 12px; }
     .answer { font-size: 17px; }
-    .back { margin-top: 24px; font-size: 17px; padding: 14px 22px; }
+    .back { margin-top: 26px; font-size: 17px; gap: 12px; padding: 7px 20px 7px 7px; }
+    .back .go { width: 42px; height: 42px; font-size: 20px; }
   }
-  @media (prefers-reduced-motion: reduce) { .back { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .back, .back .go { transition: none; } }
 </style>
 </head>
 <body>
 <div class="stage" id="stage">
   <div class="top">
-    <h1>Takeaways</h1>
-    <p class="who">Nihal · <b>Lift Log</b></p>
+    <div>
+      <p class="kicker">Nihal · BMIS 235 · Final Project</p>
+      <h1>Takeaways</h1>
+    </div>
+    <p class="brand"><span class="mark" aria-hidden="true"></span>Lift Log</p>
   </div>
   <!-- Nihal's own words go in the three answers -->
   <div class="cards">
     <section class="card">
+      <p class="num">01</p>
       <h2>What did this make you think?</h2>
       <p class="prompt">What do you see differently now about the problem, or about building things?</p>
       <p class="answer"><span class="todo">Nihal: answer in your own words.</span></p>
     </section>
     <section class="card">
+      <p class="num">02</p>
       <h2>The biggest lesson</h2>
       <p class="prompt">What would you tell someone starting this project tomorrow?</p>
       <p class="answer"><span class="todo">Nihal: answer in your own words.</span></p>
     </section>
     <section class="card">
+      <p class="num">03</p>
       <h2>The hardest part</h2>
       <p class="prompt">What was hardest, and how did you get through it?</p>
       <p class="answer"><span class="todo">Nihal: answer in your own words.</span></p>
     </section>
   </div>
-  <a class="back" href="index.html">← Back to home</a>
+  <a class="back" href="index.html"><span class="go" aria-hidden="true">←</span>Back to home</a>
 </div>
 <script>
   const stage = document.getElementById('stage');
