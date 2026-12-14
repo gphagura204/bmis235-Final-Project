@@ -671,9 +671,11 @@ function lastPerformance(data, name, gym, beforeDate, excludeId) {
   return light;
 }
 /* The most recent workout of a day type, preferring this gym. */
-function lastOfType(data, type, gym) {
-  const list = sortedWorkouts(data).filter(w => dayInfo(data, w).primary === type);
-  return list.find(w => w.gym === gym) || list[0] || null;
+/* your most recent workout of a day type, on or before a date (so logging an old day
+   doesn't load a later one). Prefers that gym; sameGym only returns one from that gym. */
+function lastOfType(data, type, gym, onOrBefore, sameGym) {
+  const list = sortedWorkouts(data).filter(w => (!onOrBefore || w.date <= onOrBefore) && dayInfo(data, w).primary === type);
+  return list.find(w => w.gym === gym) || (sameGym ? null : list[0]) || null;
 }
 
 function setText(s) {

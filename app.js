@@ -8,7 +8,7 @@ let data = loadData();
 { const t = tidyData(data); if (autoMerge(data) || t) saveData(data); }
 
 function groupTag(g) { return '<span class="grouptag" style="--g:' + GROUPS[g].color + '">' + GROUPS[g].label + '</span>'; }
-function gymOptions(sel) { const l = gymsOf(data).slice(); if (sel && !l.includes(sel)) l.push(sel); return l.map(g => '<option' + (g === sel ? ' selected' : '') + '>' + esc(g) + '</option>').join(''); }
+function gymOptions(sel, more) { const l = gymsOf(data).slice(); (more || []).concat(sel || []).forEach(g => { if (g && !l.includes(g)) l.push(g); }); return l.map(g => '<option' + (g === sel ? ' selected' : '') + '>' + esc(g) + '</option>').join(''); }
 function msgHTML(text, bad) { return '<p class="msg' + (bad ? ' bad' : '') + '">' + text + '</p>'; }
 function lastGymUsed() { const w = sortedWorkouts(data)[0]; return w ? w.gym : mainGym(data); }
 function numOrNull(v) { const n = parseFloat(v); return isNaN(n) ? null : n; }
@@ -62,6 +62,8 @@ function initLog() {
   let pasteMsg = '';
   function gymMsg(t) { const m = document.getElementById('gymMsg'); if (m) { m.textContent = t; m.hidden = false; m.className = 'msg bad'; } }
 
+  if (draft && draft.id && !data.workouts.some(w => w.id === draft.id)) { draft = null; saveDraft(null); }
+
   const params = new URLSearchParams(location.search);
   const editId = params.get('edit');
   if (editId) {
@@ -75,7 +77,7 @@ function initLog() {
 
   function workoutToDraft(w) {
     return {
-      id: w.id, date: w.date, gym: w.gym, type: w.type || dayInfo(data, w).primary, note: w.note || '', cardio: w.cardio || '',
+      id: w.id, date: w.date, gym: w.gym, type: w.type || null, note: w.note || '', cardio: w.cardio || '',
       exercises: w.exercises.map(ex => ({
         name: canon(data, ex.name), warmup: ex.warmup || '',
         sets: ex.sets.map(s => ({
@@ -120,16 +122,26 @@ function initLog() {
   }
 
   /* your last workout of a day type, as blank exercises ready for today's targets */
-  function templateFor(type, gym) {
-    const tpl = type ? lastOfType(data, type, gym) : null;
+  function templateFor(type, gym, date, sameGym) {
+    const tpl = type ? lastOfType(data, type, gym, date, sameGym) : null;
     return tpl ? tpl.exercises.filter(ex => realSets(ex).length).map(ex => ({
       name: canon(data, ex.name),
       sets: realSets(ex).map(s => Object.assign(blankSet(), { perDB: !!s.perDB }))
     })) : [];
   }
+  /* a new workout's day or gym changed: load that day's exercises (from that gym if
+     sameGym), keeping anything already done. Saved workouts are never rewritten. */
+  function reloadTemplate(sameGym) {
+    if (draft.id || !draft.type) return;
+    const tpl = templateFor(draft.type, draft.gym, draft.date, sameGym);
+    if (sameGym && !tpl.length) return; // nothing logged at this gym yet: keep the list
+    const kept = draft.exercises.filter(ex => ex.name.trim() && ex.sets.some(isDone));
+    const have = new Set(kept.map(ex => canon(data, ex.name)));
+    draft.exercises = kept.concat(tpl.filter(ex => !have.has(ex.name)));
+  }
   function startDraft(type, date, gym) {
     pasteMsg = '';
-    draft = { id: null, date: date, gym: gym, type: type || null, exercises: templateFor(type, gym) };
+    draft = { id: null, date: date, gym: gym, type: type || null, exercises: templateFor(type, gym, date) };
     retarget();
     saveDraft(draft);
     render();
@@ -161,14 +173,18 @@ function initLog() {
     root.innerHTML = draft ? editorHTML() : startHTML();
   }
 
-  function startHTML() {
+  function dayButtonsHTML() {
     const goal = weekGoal(data, weekStart(todayISO()));
-    const buttons = DAY_TYPES.map(t => {
+    const onDate = startDateVal || todayISO();
+    return DAY_TYPES.map(t => {
       const due = goal.need.includes(t) && !goal.hit[t];
-      const last = lastOfType(data, t, startGym);
+      const last = lastOfType(data, t, startGym, onDate);
       const sub = last ? 'Last: ' + fmtDate(last.date) + (last.gym !== startGym ? ' (' + last.gym + ')' : '') + ' · ' + last.exercises.length + ' exercises' : 'No history yet';
       return '<button class="daybtn' + (due ? ' due' : '') + '" data-act="start" data-type="' + t + '">' + t + ' day' + (due ? '<em>Due this week</em>' : '') + '<small>' + esc(sub) + '</small></button>';
-    }).join('');
+    }).join('') +
+      '<button class="daybtn plain" data-act="start" data-type="">Empty workout<small>Start from nothing</small></button>';
+  }
+  function startHTML() {
     const recent = sortedWorkouts(data).slice(0, 5).map(w =>
       '<li><a href="calendar.html?date=' + w.date + '">' + fmtDate(w.date) + '</a> · ' + esc(dayInfo(data, w).label) +
       (isMainGym(data, w.gym) ? '' : ' ' + gymPill(data, w.gym)) + '</li>'
@@ -181,8 +197,7 @@ function initLog() {
       '<label class="field">Date <input type="date" id="startDate" value="' + (startDateVal || todayISO()) + '"></label>' +
       '<div class="field">Gym ' + gymSwitch(startGym, null, true) + '</div>' +
       '</div>' + (gymEdit ? gymEditorHTML() : '') +
-      '<div class="daybtns">' + buttons +
-      '<button class="daybtn plain" data-act="start" data-type="">Empty workout<small>Start from nothing</small></button></div>' +
+      '<div class="daybtns">' + dayButtonsHTML() + '</div>' +
       (data.workouts.length ? '' : '<p class="msg warn">No history yet. <a href="import.html">Import your notes</a> first so "last time" numbers show up.</p>') +
       '</section>' +
       (recent ? '<section class="block"><h2>Recent</h2><ul class="recent">' + recent + '</ul></section>' : '');
@@ -204,14 +219,14 @@ function initLog() {
     const names = mine.concat(known).map(n => '<option value="' + esc(n) + '">').join('');
     const c = counts();
     return '<section class="block editor">' +
-      '<div class="wo-head"><h2 style="margin:0">' + (draft.id ? 'Editing workout' : 'Today\'s workout') + '</h2>' +
+      '<div class="wo-head"><h2 style="margin:0">' + (draft.id ? 'Editing workout' : draft.date === todayISO() ? 'Today\'s workout' : 'Workout on ' + fmtDate(draft.date)) + '</h2>' +
       '<div class="row">' +
       '<label class="field">Date <input type="date" data-d="date" value="' + draft.date + '"></label>' +
       '<label class="field">Day <select data-d="type">' + typeOpts + '</select></label>' +
       '<div class="field">Gym ' + gymSwitch(draft.gym, null, true) + '</div>' +
       '</div></div>' + (gymEdit ? gymEditorHTML() : '') +
       suggestHTML() +
-      '<p class="hint">Today\'s targets are filled in. Tap <b>✓</b> when you hit a set, or type what you actually did. Only finished sets are saved.</p>' +
+      '<p class="hint">' + (draft.id ? 'Change anything, then save.' : 'Targets are filled in. Tap <b>✓</b> when you hit a set, or type what you actually did. Only finished sets are saved.') + '</p>' +
       '<datalist id="exNames">' + names + '</datalist>' +
       (cards || '<p class="lead" style="margin-top:16px">No exercises yet. Add one below.</p>') +
       '<div class="addex"><input list="exNames" id="newExName" placeholder="Add an exercise…" aria-label="Exercise name">' +
@@ -348,17 +363,18 @@ function initLog() {
       if (draft && draft.gym === from) { draft.gym = to; saveDraft(draft); }
       render(); return;
     }
+    if (t.id === 'startDate') { // "Last:" on each day follows the picked date
+      startDateVal = t.value;
+      root.querySelector('.daybtns').innerHTML = dayButtonsHTML();
+      return;
+    }
     if (!draft) return;
     if (t.classList.contains('exname')) { retarget(); saveDraft(draft); render(); return; }
     if (t.dataset.d) {
       draft[t.dataset.d] = t.value || (t.dataset.d === 'type' ? null : t.value);
       // switching the day on a new workout loads that day's exercises; anything you've already
       // done stays. (On a saved workout it only relabels the day.)
-      if (t.dataset.d === 'type' && draft.type && !draft.id) {
-        const kept = draft.exercises.filter(ex => ex.name.trim() && ex.sets.some(isDone));
-        const have = new Set(kept.map(ex => canon(data, ex.name)));
-        draft.exercises = kept.concat(templateFor(draft.type, draft.gym).filter(ex => !have.has(ex.name)));
-      }
+      if (t.dataset.d === 'type') reloadTemplate(false);
       retarget(); saveDraft(draft); render();
     }
   });
@@ -367,7 +383,12 @@ function initLog() {
     const gymBtn = e.target.closest('[data-gym]');
     if (gymBtn) {
       localStorage.setItem('liftlog.gym', gymBtn.dataset.gym);
-      if (draft) { draft.gym = gymBtn.dataset.gym; retarget(); saveDraft(draft); } else startGym = gymBtn.dataset.gym;
+      if (draft) {
+        const changed = draft.gym !== gymBtn.dataset.gym;
+        draft.gym = gymBtn.dataset.gym;
+        if (changed) reloadTemplate(true); // that gym's version of this day
+        retarget(); saveDraft(draft);
+      } else startGym = gymBtn.dataset.gym;
       render();
       return;
     }
@@ -453,12 +474,13 @@ function initLog() {
     if (act === 'add-set') {
       const sets = draft.exercises[i].sets;
       const prev = sets[sets.length - 1];
-      sets.push(Object.assign(blankSet(), { weight: prev ? prev.weight : '', perDB: prev ? prev.perDB : false }));
+      sets.push(Object.assign(blankSet(), { weight: prev ? prev.weight : '', perDB: prev ? prev.perDB : false, planned: !!(prev && prev.weight !== '') }));
     } else if (act === 'del-set') {
       draft.exercises[i].sets.splice(+b.closest('[data-set]').dataset.set, 1);
     } else if (act === 'del-ex') {
       if (!confirm('Remove ' + (draft.exercises[i].name || 'this exercise') + ' from this workout?')) return;
       draft.exercises.splice(i, 1);
+      retarget();
     } else if (act === 'up' && i > 0) {
       draft.exercises.splice(i - 1, 0, draft.exercises.splice(i, 1)[0]);
       retarget();
@@ -1063,13 +1085,15 @@ function initProgress() {
     }
     const b = e.target.closest('.rc-lift');
     if (!b) return;
-    state.name = b.dataset.lift; state.gym = b.dataset.gym; state.active = null; renderAll();
+    state.name = b.dataset.lift; state.gym = b.dataset.gym; state.active = null; showGroupOf(state.name); renderAll();
     document.getElementById('chartBlock').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 
   /* ---- tiles, grouped by muscle group with a chip row to filter ---- */
   const groupsWithLifts = ['chest', 'back', 'legs', 'shoulders', 'arms', 'other'].filter(g => lifts.some(l => l.group === g));
   let tileGroup = lifts.find(l => l.name === state.name).group;
+  // picking a lift some other way (dropdown, What changed) shows its group's tiles too
+  function showGroupOf(name) { const l = lifts.find(x => x.name === name); if (l) tileGroup = l.group; }
   const chipsEl = document.createElement('div');
   chipsEl.className = 'seg groupchips'; chipsEl.setAttribute('role', 'group'); chipsEl.setAttribute('aria-label', 'Show lifts for');
   tilesEl.before(chipsEl);
@@ -1165,7 +1189,7 @@ function initProgress() {
   }
   filtersEl.addEventListener('change', e => {
     if (e.target.id !== 'exPick') return;
-    state.name = e.target.value; state.gym = lift().latest.gym; state.active = null; renderAll();
+    state.name = e.target.value; state.gym = lift().latest.gym; state.active = null; showGroupOf(state.name); renderAll();
   });
   filtersEl.addEventListener('click', e => {
     const g = e.target.closest('[data-gym]'), m = e.target.closest('[data-metric]');
@@ -1384,7 +1408,13 @@ function initImport() {
       }
     };
   }
-  document.getElementById('readBtn').onclick = () => {
+  document.getElementById('readBtn').onclick = () => readNotes(true);
+  // the review always matches what's in the box: changing the year or the notes re-reads them
+  let rereadT;
+  const reread = () => { clearTimeout(rereadT); rereadT = setTimeout(() => { if (parsed) readNotes(false); }, 400); };
+  document.getElementById('yearInput').addEventListener('change', reread);
+  document.getElementById('notesInput').addEventListener('input', reread);
+  function readNotes(scroll) {
     const text = document.getElementById('notesInput').value;
     const year = parseInt(document.getElementById('yearInput').value, 10) || new Date().getFullYear();
     const r = parseNotes(text, year, gymsOf(data));
@@ -1405,8 +1435,8 @@ function initImport() {
     out.innerHTML = msgHTML('Found ' + r.workouts.length + ' workout' + (r.workouts.length === 1 ? '' : 's') + (flagged ? ' (' + flagged + ' set' + (flagged > 1 ? 's' : '') + ' to check)' : '') + '. Look them over below, then save.' + gymNote);
     renderReview();
     reviewBlock.hidden = false;
-    reviewBlock.scrollIntoView({ behavior: 'smooth' });
-  };
+    if (scroll) reviewBlock.scrollIntoView({ behavior: 'smooth' });
+  }
 
   function renderReview() {
     let html = '';
@@ -1429,9 +1459,9 @@ function initImport() {
       return '<div class="review-card' + (w.include ? '' : ' skipped') + '">' +
         '<div class="review-head"><label><input type="checkbox" data-inc="' + wi + '"' + (w.include ? ' checked' : '') + '> <b>' +
         fmtDate(w.date, true) + '</b></label> <span class="labelpill">' + esc(info.label) + '</span>' +
-        '<select data-gym="' + wi + '" aria-label="Gym">' + gymOptions(w.gym) + '</select>' +
+        '<select data-gym="' + wi + '" aria-label="Gym">' + gymOptions(w.gym, parsed.workouts.map(x => x.gym)) + '</select>' +
         '<span class="variants">' + w.exercises.length + ' exercises · ' + nSets + ' sets</span>' +
-        (nFlag ? '<span class="flagnote">' + nFlag + ' to check</span>' : '') +
+        '<span class="flagnote tocheck">' + (nFlag ? nFlag + ' to check' : '') + '</span>' +
         (w.dup ? '<span class="flagnote">You already have a workout on this date</span>' : '') +
         '</div><details data-lazy="' + (nFlag ? '' : wi) + '"' + (nFlag ? ' open' : '') + '><summary>Show sets</summary>' + exHTML + '</details></div>';
     }).join('');
@@ -1467,7 +1497,13 @@ function initImport() {
     s.flag = missing.length ? 'Missing ' + missing.join(' and ') : '';
     tr.classList.toggle('flagged', !!s.flag);
     tr.querySelector('.flagnote').textContent = s.flag;
+    updateToCheck(+tr.dataset.w, tr);
   });
+  function updateToCheck(wi, el) {
+    const n = parsed.workouts[wi].exercises.reduce((k, ex) => k + ex.sets.filter(s => s.flag).length, 0);
+    const tag = el.closest('.review-card').querySelector('.tocheck');
+    if (tag) tag.textContent = n ? n + ' to check' : '';
+  }
   reviewList.addEventListener('change', e => {
     const t = e.target;
     if (t.dataset.inc) { parsed.workouts[+t.dataset.inc].include = t.checked; t.closest('.review-card').classList.toggle('skipped', !t.checked); }
@@ -1483,6 +1519,7 @@ function initImport() {
 
   document.getElementById('saveImportBtn').onclick = () => {
     const keep = parsed.workouts.filter(w => w.include);
+    if (!keep.length) { document.getElementById('importMsg').innerHTML = msgHTML('Nothing to save: every day is unchecked.', true); window.scrollTo(0, 0); return; }
     if (leaveDemo(data)) document.querySelector('.demobar')?.remove();
     keep.forEach(w => {
       const clean = {
