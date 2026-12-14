@@ -934,7 +934,7 @@ function initBalance() {
       : ': no hard sets logged');
   }
   block.addEventListener('pointerover', e => { const t = e.target.closest('[data-m]'); state.hover = t ? t.dataset.m : null; applyHover(); });
-  block.addEventListener('pointerleave', () => { state.hover = null; applyHover(); });
+  block.addEventListener('pointerleave', e => { if (e.pointerType !== 'mouse') return; state.hover = null; applyHover(); }); // a tap on a phone keeps the details showing
   block.addEventListener('focusin', e => { const t = e.target.closest('[data-m]'); state.hover = t ? t.dataset.m : null; applyHover(); });
   block.addEventListener('focusout', () => { state.hover = null; applyHover(); });
 
