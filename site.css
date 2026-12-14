@@ -720,7 +720,7 @@ html { scroll-behavior: smooth; }
 .deck-lines > div::before { content: ""; position: absolute; left: 0; top: -2px; width: 72px; height: 2px; background: var(--accent); }
 .deck-lines dt { margin: 0 0 14px; display: flex; align-items: baseline; gap: 14px; font-weight: 800; font-size: 24px; color: var(--accent); }
 .deck-lines .num { font-family: var(--mono); font-weight: 500; font-size: 17px; color: var(--muted); letter-spacing: .06em; }
-.deck-lines dd { margin: 0; font-size: 21px; line-height: 1.5; color: #d5dbe5; }
+.deck-lines dd { margin: 0; font-size: 24px; line-height: 1.5; color: #d5dbe5; }
 .deck-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 30px; }
 .deck-card { display: flex; align-items: center; justify-content: space-between; gap: 28px; min-height: 150px; padding: 24px 30px 24px 40px;
   border-radius: 28px; text-decoration: none; transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
