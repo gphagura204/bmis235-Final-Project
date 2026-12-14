@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<!--
+  Author: Nihal
+  Course: BMIS 235 - Final Project
+  The presentation's second slide: takeaways. Opened from the takeaways card on the home page.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="author" content="Nihal">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0e13">
+<title>Takeaways · Lift Log</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --bg: #0b0e13; --surface: #141922; --line: #262e3c; --text: #e8ecf2; --muted: #8d97a8;
+    --accent: #c6f45b; --accent-ink: #0b0e13; --todo: #ffc65c;
+    --head: "Space Grotesk", "Manrope", system-ui, sans-serif;
+    --body: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: var(--body); }
+  body { overflow: hidden; }
+
+  /* a 1600 x 900 slide, scaled to fit the window */
+  .stage { position: absolute; left: 50%; top: 50%; width: 1600px; height: 900px; transform-origin: 0 0; transform: translate(-50%, -50%);
+    padding: 84px 112px 80px; display: flex; flex-direction: column; }
+  .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 40px; padding-bottom: 22px; border-bottom: 3px solid var(--text); }
+  h1 { margin: 0; font-family: var(--head); font-weight: 700; font-size: 84px; line-height: .95; letter-spacing: -.02em; }
+  .who { margin: 0 0 6px; font-family: var(--head); font-weight: 600; font-size: 27px; color: var(--muted); white-space: nowrap; }
+  .who b { color: var(--accent); font-weight: 600; }
+
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); align-content: start; gap: 34px; padding-top: 46px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-top: 6px solid var(--accent); border-radius: 20px; padding: 32px 34px 36px; }
+  .card h2 { margin: 0 0 10px; font-family: var(--head); font-weight: 700; font-size: 36px; line-height: 1.12; }
+  .prompt { margin: 0 0 18px; font-size: 19px; line-height: 1.4; font-style: italic; color: var(--muted); }
+  .answer { margin: 0; font-size: 25px; line-height: 1.45; }
+  .todo { color: var(--todo); font-style: italic; }
+
+  .back { align-self: flex-start; margin-top: auto; display: inline-flex; align-items: center; padding: 18px 30px; border-radius: 14px;
+    background: var(--accent); color: var(--accent-ink); font-weight: 800; font-size: 24px; text-decoration: none; transition: transform .15s ease; }
+  .back:hover { transform: translateX(-4px); }
+  .back:focus-visible { outline: 4px solid var(--accent); outline-offset: 5px; }
+
+  /* phones, tablets held upright, very short windows: a normal page */
+  @media (max-width: 760px), (max-height: 500px), (orientation: portrait) {
+    html, body { height: auto; overflow: visible; }
+    .stage { position: static; width: auto; height: auto; transform: none; padding: 28px 20px 36px; }
+    .top { flex-direction: column; align-items: flex-start; gap: 8px; }
+    h1 { font-size: 44px; }
+    .who { font-size: 16px; }
+    .cards { grid-template-columns: 1fr; gap: 16px; padding-top: 24px; }
+    .card { padding: 22px 22px 24px; }
+    .card h2 { font-size: 24px; }
+    .prompt { font-size: 15px; margin-bottom: 10px; }
+    .answer { font-size: 17px; }
+    .back { margin-top: 24px; font-size: 17px; padding: 14px 22px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .back { transition: none; } }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="top">
+    <h1>Takeaways</h1>
+    <p class="who">Nihal · <b>Lift Log</b></p>
+  </div>
+  <!-- Nihal's own words go in the three answers -->
+  <div class="cards">
+    <section class="card">
+      <h2>What did this make you think?</h2>
+      <p class="prompt">What do you see differently now about the problem, or about building things?</p>
+      <p class="answer"><span class="todo">Nihal: answer in your own words.</span></p>
+    </section>
+    <section class="card">
+      <h2>The biggest lesson</h2>
+      <p class="prompt">What would you tell someone starting this project tomorrow?</p>
+      <p class="answer"><span class="todo">Nihal: answer in your own words.</span></p>
+    </section>
+    <section class="card">
+      <h2>The hardest part</h2>
+      <p class="prompt">What was hardest, and how did you get through it?</p>
+      <p class="answer"><span class="todo">Nihal: answer in your own words.</span></p>
+    </section>
+  </div>
+  <a class="back" href="index.html">← Back to home</a>
+</div>
+<script>
+  const stage = document.getElementById('stage');
+  const flow = matchMedia('(max-width: 760px), (max-height: 500px), (orientation: portrait)');
+  function fit() {
+    if (flow.matches) { stage.style.transform = ''; return; }
+    stage.style.transform = 'scale(' + Math.min(innerWidth / 1600, innerHeight / 900) + ') translate(-50%, -50%)';
+  }
+  addEventListener('resize', fit); fit();
+  // Esc or ← goes back to the home slide
+  addEventListener('keydown', e => { if (!e.metaKey && !e.ctrlKey && !e.altKey && (e.key === 'Escape' || e.key === 'ArrowLeft')) location.href = 'index.html'; });
+</script>
+</body>
+</html>

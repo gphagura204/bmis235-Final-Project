@@ -166,8 +166,8 @@ function buildDemo() {
     if (wk % 2 === 1 || wk === 15) plan.push([5, 'Upper']);
     plan.forEach(([off, day]) => {
       const date = addDays(mon, off);
-      if (date > today) return;
-      const college = (wk === 5 || wk === 12) && (day === 'Chest' || day === 'Back');
+      if (date >= today) return; // today stays free, so a workout logged in a demo is today's
+      const college = (wk === 8 || wk === 13) && (day === 'Chest' || day === 'Back');
       // early on, preacher curls also end back day (weekly); later only on upper days (every other week)
       const keys = day === 'Back' && wk <= 7 && !college ? DAYS[day].concat('pre') : DAYS[day];
       workouts.push({ id: 'demo-' + date, demo: true, date, gym: college ? DEMO_GYM_2 : DEFAULT_GYM, type: null, note: '', cardio: '',
@@ -176,6 +176,30 @@ function buildDemo() {
   }
   return { workouts, demo: true, keyV: KEY_VERSION, gyms: [DEFAULT_GYM, DEMO_GYM_2] };
 }
+/* A made-up workout for today, written the way a notes app looks, for showing the import in a
+   presentation. Built from the sample workouts' last numbers: some lifts go up, one feels easier
+   at the same numbers, one stays the same. Shorthand is used on purpose ("DB", "Lat Raises"). */
+function demoNoteText(data) {
+  const today = todayISO(), gym = mainGym(data);
+  const plan = [['Bench Press', 'Bench Press', 'up'], ['Incline Dumbbell Press', 'Incline DB Press', 'rep'],
+    ['Pec Deck', 'Pec deck', 'easier'], ['Tricep Pushdown', 'Tricep Pushdowns', 'up'], ['Cable Lateral Raise', 'Cable Lat Raises', 'same']];
+  const lines = [fmtDate(today, false) + ':'];
+  let n = 0;
+  plan.forEach(([name, written, how]) => {
+    const last = lastPerformance(data, name, gym, today);
+    if (!last) return;
+    lines.push((++n) + '. ' + written);
+    realSets(last.ex).forEach((s, j) => {
+      let w = s.weight, r = s.reps, rir = s.rir || '';
+      if (j > 0 && how === 'up') w += w < 40 ? 2.5 : 5;
+      if (j > 0 && how === 'rep') r += 1;
+      if (j > 0 && how === 'easier') rir = '3-4';
+      lines.push('SET ' + (j + 1) + '; ' + fmtNum(w) + (s.perDB ? 's' : '') + ' for ' + r + ' reps' + (rir ? ' RIR ' + rir : ''));
+    });
+  });
+  return lines.length > 1 ? lines.join('\n') : '';
+}
+
 /* Saved compactly: empty fields ("", false, null) are left out and filled back in on load,
    which roughly halves the size so years of workouts fit in the browser's storage (about 5 MB). */
 const SET_DEFAULTS = { weight: null, perDB: false, reps: null, repsText: '', rir: '', note: '', comment: '' };

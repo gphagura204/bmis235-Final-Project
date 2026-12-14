@@ -664,6 +664,8 @@ function initCalendar() {
         const wk = Math.round(daysBetween(s[i - 1].date, w.date) / 7);
         if (daysBetween(s[i - 1].date, w.date) >= BREAK_DAYS) return '<span class="vsprev flat">back from ' + wk + ' wk off</span>';
         const d = s[i].e1rm - s[i - 1].e1rm;
+        // same numbers but more reps left in the tank: hidden progress
+        if (d > -2 && d < 2 && easierSets(s[i - 1], s[i])) return '<span class="vsprev easier" data-prev="' + fmtDate(s[i - 1].date) + '">◆ easier</span>';
         return '<span class="vsprev ' + (d >= 2 ? 'up' : d <= -2 ? 'down' : 'flat') + '" data-prev="' + fmtDate(s[i - 1].date) + '">' + (d >= 2 ? '▲ ' + d : d <= -2 ? '▼ ' + (-d) : 'same') + '</span>';
       };
       const exs = w.exercises.map(ex => '<li>' + vs(ex) + groupTag(muscleOf(data, ex.name)) + ' <b>' + esc(canon(data, ex.name)) + '</b>' +
@@ -1408,6 +1410,20 @@ function initImport() {
       }
     };
   }
+  // From the home slide's solution card (import.html?demo=1): a sample workout is filled in, so the
+  // demo works on any computer. Only while sample workouts are showing; a real log is never touched.
+  let demoNote = '';
+  if (new URLSearchParams(location.search).has('demo')) {
+    if (!data.workouts.length && !sampleMode()) { setSampleMode(true); location.replace('import.html?demo=1'); return; }
+    history.replaceState(null, '', 'import.html');
+    if (data.demo || sampleMode()) demoNote = demoNoteText(data);
+    if (demoNote) {
+      document.getElementById('notesInput').value = demoNote;
+      document.getElementById('importMsg').innerHTML = msgHTML('A sample workout is filled in, written the way a notes app looks. Tap <b>Read my notes</b>, then save it.');
+      document.getElementById('readBtn').classList.remove('ghost');
+      if (pasteBtn) pasteBtn.classList.add('ghost');
+    }
+  }
   document.getElementById('readBtn').onclick = () => readNotes(true);
   // the review always matches what's in the box: changing the year or the notes re-reads them
   let rereadT;
@@ -1423,8 +1439,10 @@ function initImport() {
       out.innerHTML = msgHTML('No workouts found. Each day needs to start with a date like "Nov 16:".', true);
       reviewBlock.hidden = true; return;
     }
+    // the filled-in demo workout can be saved again (it replaces itself), so a demo can be rerun
+    r.demoNote = !!demoNote && text.trim() === demoNote.trim() && (data.demo || sampleMode());
     r.workouts.forEach(w => {
-      w.dup = data.workouts.some(x => x.date === w.date && !x.demo);
+      w.dup = !r.demoNote && data.workouts.some(x => x.date === w.date && !x.demo);
       w.include = !w.dup;
     });
     r.workouts.sort((a, b) => a.date.localeCompare(b.date));
@@ -1520,7 +1538,9 @@ function initImport() {
   document.getElementById('saveImportBtn').onclick = () => {
     const keep = parsed.workouts.filter(w => w.include);
     if (!keep.length) { document.getElementById('importMsg').innerHTML = msgHTML('Nothing to save: every day is unchecked.', true); window.scrollTo(0, 0); return; }
-    if (leaveDemo(data)) document.querySelector('.demobar')?.remove();
+    const demoSave = parsed.demoNote;
+    if (demoSave) data.workouts = data.workouts.filter(x => !(x.demoNote && keep.some(w => w.date === x.date)));
+    else if (leaveDemo(data)) document.querySelector('.demobar')?.remove();
     keep.forEach(w => {
       const clean = {
         id: uid(), date: w.date, gym: w.gym, type: null, note: w.note, cardio: w.cardio || '',
@@ -1529,6 +1549,7 @@ function initImport() {
           sets: ex.sets.filter(s => s.weight != null || s.reps != null).map(s => ({ weight: s.weight, perDB: s.perDB, reps: s.reps, repsText: s.repsText, rir: s.rir, note: s.note, comment: s.comment || '' }))
         })).filter(ex => ex.sets.length)
       };
+      if (demoSave) Object.assign(clean, { demo: true, demoNote: true });
       clean.exercises.forEach(ex => registerName(data, ex.name));
       data.workouts.push(clean);
     });
@@ -1536,7 +1557,8 @@ function initImport() {
     parsed = null;
     reviewBlock.hidden = true;
     document.getElementById('notesInput').value = '';
-    document.getElementById('importMsg').innerHTML = msgHTML('Saved ' + keep.length + ' workout' + (keep.length === 1 ? '' : 's') + '. <a href="calendar.html">See them on the calendar →</a>');
+    const latest = keep.map(w => w.date).sort().pop();
+    document.getElementById('importMsg').innerHTML = msgHTML('Saved ' + keep.length + ' workout' + (keep.length === 1 ? '' : 's') + '. <a href="calendar.html?date=' + latest + '">See ' + (keep.length === 1 ? 'it' : 'them') + ' on the calendar →</a>');
     renderExercises();
     window.scrollTo(0, 0);
   };
@@ -1670,14 +1692,21 @@ function initImport() {
 
 /* ---------- start the right page ---------- */
 /* while the sample workouts are showing, a small note on every page says so */
-/* while presenting: opening the slide adds a "← Slide" link to the menu (this tab only) */
-(function deckBack() {
-  let on = false; try { on = sessionStorage.getItem('liftlog.deck') === '1'; } catch (e) {}
-  const nav = document.querySelector('nav.menu');
-  if (!on || !nav) return;
-  const a = document.createElement('a');
-  a.href = 'presentation.html'; a.className = 'deckback'; a.textContent = '← Slide';
-  nav.appendChild(a);
+/* home page: scale the landing slide to fill the screen under the menu */
+(function deckFit() {
+  const deck = document.getElementById('slide'), stage = document.getElementById('deckStage');
+  if (!deck || !stage) return;
+  const flow = matchMedia('(max-width: 760px), (max-height: 500px), (orientation: portrait)');
+  const header = document.querySelector('header.top');
+  function fit() {
+    if (flow.matches) { deck.style.height = ''; stage.style.transform = ''; return; }
+    const h = Math.max(320, innerHeight - (header ? header.offsetHeight : 0));
+    deck.style.height = h + 'px';
+    const s = Math.min(deck.clientWidth / 1600, h / 900);
+    stage.style.transform = 'scale(' + s + ') translate(-50%, -50%)';
+  }
+  addEventListener('resize', fit);
+  fit();
 })();
 
 (function demoBanner() {
@@ -1696,7 +1725,7 @@ function initImport() {
     sw.onclick = () => { if (on) turnOff(); else { setSampleMode(true); location.reload(); } };
     foot.appendChild(sw);
   }
-  if (!on || !main) return;
+  if (!on || !main || document.body.dataset.page === 'home') return;
   const bar = document.createElement('div');
   bar.className = 'demobar';
   bar.innerHTML = sampleMode()
@@ -1721,7 +1750,6 @@ const TIPS = [
   ['#prevMonth', 'Previous month'], ['#nextMonth', 'Next month'],
   ['#recapToggle', 'Hide or show this summary'], ['.recap-mini', 'This stretch: lifts up ▲, down ▼, new bests ★, hidden progress ◆'],
   ['#monthPick', 'Jump to any month and year'],
-  ['.deckback', 'Back to the presentation slide'],
   ['[data-range]', 'How far back the chart goes'],
   ['#prevWeek', 'Earlier week'], ['#nextWeek', 'Later week'],
   ['[data-span="4"]', 'Average of the last 4 weeks. Steadier if you train each muscle about once a week'],
@@ -1807,6 +1835,7 @@ const TIPS = [
   ['.vsprev.up', 'Estimated max went up (lb) since your last session of this lift at this gym'],
   ['.vsprev.down', 'Estimated max went down (lb) since your last session of this lift at this gym'],
   ['.vsprev.flat', 'Compared with your last session of this lift at this gym'],
+  ['.vsprev.easier', 'Same numbers as your last session here, with more reps left in the tank: hidden progress'],
   ['#pasteBtn', 'Pastes what you copied from your notes app and reads it in one tap'],
   // progress
   ['.planbox summary', 'Your weekly plan. Tap to change it'],

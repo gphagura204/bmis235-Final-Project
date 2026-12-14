@@ -41,20 +41,46 @@
   </div>
 </header>
 
-<main class="wrap">
+<!-- THE PROBLEM, as the presentation's landing slide: Nihal's own three lines, word for word.
+     The solution card opens the live tool; the takeaways card opens the second slide. -->
+<section class="deck" id="slide" aria-label="The problem">
+  <div class="deck-stage" id="deckStage">
+    <div class="deck-top">
+      <p class="deck-name">Nihal</p>
+      <p class="deck-course">BMIS 235 · Final Project · <b>Lift Log</b></p>
+    </div>
+    <div class="deck-grid">
+      <dl class="deck-lines">
+        <div>
+          <dt>The problem</dt>
+          <dd>I track my workout in my notes app on my phone which is simple to do but doesn't provide me with much feedback or analysis about my progress. It doesn't tell me what I've become stronger in without manually having to scroll up and compare with past entries.</dd>
+        </div>
+        <div>
+          <dt>How I found it</dt>
+          <dd>I have tried using dedicated gym tracking apps but have found them to be inconvenient to use, they don't always line up well with what I want or they require a lot of setup instead of being able to drop my current workouts into that and continuing from there.</dd>
+        </div>
+        <div>
+          <dt>What "fixed" looks like</dt>
+          <dd>I would be able to easily copy and paste my workout data into the website and see where I improved compared to my past workout at a glance, along with graphs and diagrams that help me visualize the data and feedback and suggestions for my future workout.</dd>
+        </div>
+      </dl>
+      <div class="deck-cards">
+        <a class="deck-card solution" href="import.html?demo=1">
+          <span class="kick">Card 1</span>
+          <span class="title">The solution <span class="arrow" aria-hidden="true">→</span></span>
+          <span class="sub">Lift Log: paste workouts from your notes, see what got stronger.</span>
+        </a>
+        <a class="deck-card takeaways" href="takeaways.html">
+          <span class="kick">Card 2</span>
+          <span class="title">Takeaways <span class="arrow" aria-hidden="true">→</span></span>
+          <span class="sub">What I learned, and what was hardest.</span>
+        </a>
+      </div>
+    </div>
+  </div>
+</section>
 
-  <!-- THE PROBLEM: Nihal's own three lines go here, word for word. -->
-  <section class="block problem-box" aria-labelledby="problemHead">
-    <h2 id="problemHead">The problem</h2>
-    <dl class="plines">
-      <dt>The problem:</dt>
-      <dd>I track my workout in my notes app on my phone which is simple to do but doesn't provide me with much feedback or analysis about my progress. It doesn't tell me what I've become stronger in without manually having to scroll up and compare with past entries.</dd>
-      <dt>How I found it:</dt>
-      <dd>I have tried using dedicated gym tracking apps but have found them to be inconvenient to use, they don't always line up well with what I want or they require a lot of setup instead of being able to drop my current workouts into that and continuing from there.</dd>
-      <dt>What "fixed" looks like:</dt>
-      <dd>I would be able to easily copy and paste my workout data into the website and see where I improved compared to my past workout at a glance, along with graphs and diagrams that help me visualize the data and feedback and suggestions for my future workout.</dd>
-    </dl>
-  </section>
+<main class="wrap">
 
   <section class="block" aria-labelledby="solutionHead">
     <h2 id="solutionHead">The solution</h2>
@@ -66,7 +92,7 @@
       <li><a href="progress.html">📈 Progress</a><span>What went up, what stalled, and which muscles get too little work, based on training research. Plus a graph for every lift.</span></li>
       <li><a href="import.html">📋 Import &amp; Exercises</a><span>Paste your notes and your whole history is there from day one. About 970 exercise names are recognized, typos and shorthand included.</span></li>
     </ul>
-    <p class="row" style="margin-bottom:0"><a class="btn" href="log.html">Start a workout →</a> <a class="btn ghost" href="presentation.html">Presentation slide</a></p>
+    <p class="row" style="margin-bottom:0"><a class="btn" href="log.html">Start a workout →</a></p>
   </section>
 
   <section class="block" aria-labelledby="workHead">
