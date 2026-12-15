@@ -18,6 +18,8 @@ const GROUPS = {
 /* Order checked with a colorblind-safety validator: neighbours stay distinct. */
 const GROUP_ORDER = ['chest', 'back', 'shoulders', 'arms', 'legs', 'other'];
 const DAY_TYPES = ['Chest', 'Back', 'Legs', 'Upper'];
+// how a day is said out loud: "Leg day", not "Legs day"
+const dayName = t => (t === 'Legs' ? 'Leg' : t) + ' day';
 /* Gyms are the user's own list. The first is their main gym (no tag shown anywhere).
    Different gyms have different machines, so a lift is only compared with the same gym. */
 const DEFAULT_GYM = 'My gym';

@@ -180,7 +180,7 @@ function initLog() {
       const due = goal.need.includes(t) && !goal.hit[t];
       const last = lastOfType(data, t, startGym, onDate);
       const sub = last ? 'Last: ' + fmtDate(last.date) + (last.gym !== startGym ? ' (' + last.gym + ')' : '') + ' · ' + last.exercises.length + ' exercises' : 'No history yet';
-      return '<button class="daybtn' + (due ? ' due' : '') + '" data-act="start" data-type="' + t + '">' + t + ' day' + (due ? '<em>Due this week</em>' : '') + '<small>' + esc(sub) + '</small></button>';
+      return '<button class="daybtn' + (due ? ' due' : '') + '" data-act="start" data-type="' + t + '">' + dayName(t) + (due ? '<em>Due this week</em>' : '') + '<small>' + esc(sub) + '</small></button>';
     }).join('') +
       '<button class="daybtn plain" data-act="start" data-type="">Empty workout<small>Start from nothing</small></button>';
   }
@@ -211,7 +211,7 @@ function initLog() {
 
   function editorHTML() {
     const info = dayInfo(data, draftToWorkout(draft));
-    const typeOpts = ['<option value="">Auto</option>'].concat(DAY_TYPES.map(t => '<option value="' + t + '"' + (draft.type === t ? ' selected' : '') + '>' + t + ' day</option>')).join('');
+    const typeOpts = ['<option value="">Auto</option>'].concat(DAY_TYPES.map(t => '<option value="' + t + '"' + (draft.type === t ? ' selected' : '') + '>' + dayName(t) + '</option>')).join('');
     const cards = draft.exercises.map((ex, i) => exCardHTML(ex, i)).join('');
     const mine = allExerciseNames(data);
     const seen = new Set(mine.map(n => n.toLowerCase()));
@@ -883,7 +883,7 @@ function initBalance() {
       ? 'No hard sets logged ' + (state.span === 1 ? 'this week.' : 'in these 4 weeks.')
       : parts.join(' · ') + (state.span > 1 ? ' <span class="muted">(average per week)</span>' : '')) + inProgress + attend;
 
-    const summary = MUSCLE_ORDER.map(m => MUSCLES[m].name + ' ' + fmtNum(v[m]) + ' sets, ' + ZONE_LABEL[zones[m]].replace(/^[^A-Za-z]+/, '').toLowerCase()).join('; ');
+    const summary = MUSCLE_ORDER.map(m => MUSCLES[m].name + ' ' + fmtNum(v[m]) + (v[m] === 1 ? ' set, ' : ' sets, ') + ZONE_LABEL[zones[m]].replace(/^[^A-Za-z]+/, '').toLowerCase()).join('; ');
     document.getElementById('bodyFig').innerHTML =
       '<svg viewBox="0 0 400 388" class="bodysvg" role="img" aria-label="Body diagram. ' + esc(summary) + '">' + BODY_DEFS +
       bodySVG(BODY_FRONT, DETAIL_FRONT, 0, zones, 'FRONT') + bodySVG(BODY_BACK, DETAIL_BACK, 200, zones, 'BACK') + '</svg>';
@@ -912,7 +912,7 @@ function initBalance() {
     box.innerHTML = '<details' + (open ? ' open' : '') + '><summary><span class="plabel">Your plan</span> <b>' + esc(planSummary(data)) + '</b> <span class="pchange">Change</span></summary>' +
       '<div class="planform">' +
       '<p class="muted">Pick the days you aim for each week. This sets your weekly goal and which muscles you\'re expected to train. The Low/Solid/High ranges don\'t change; they come from research.</p>' +
-      DAY_TYPES.map(t => '<div class="prow"><span>' + t + ' day</span>' + seg(t, PLAN_LEVELS, data.plan.days[t]) + '</div>').join('') +
+      DAY_TYPES.map(t => '<div class="prow"><span>' + dayName(t) + '</span>' + seg(t, PLAN_LEVELS, data.plan.days[t]) + '</div>').join('') +
       '</div></details>';
   }
   document.getElementById('planBox').addEventListener('click', e => {
