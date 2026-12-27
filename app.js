@@ -548,7 +548,8 @@ function initLog() {
         (skipped ? ' ' + skipped + ' planned set' + (skipped > 1 ? 's' : '') + ' you didn\'t check off ' + (skipped > 1 ? 'weren\'t' : 'wasn\'t') + ' saved.' : '') +
         (beat ? ' You beat last time on ' + beat + ' set' + (beat > 1 ? 's' : '') + '. 💪' : '') +
         (easier ? ' ' + easier + ' set' + (easier > 1 ? 's' : '') + ' felt easier at the same numbers: hidden progress.' : '') +
-        ' <a href="calendar.html?date=' + w.date + '">See it on the calendar →</a>');
+        ' <a href="calendar.html?date=' + w.date + '">See it on the calendar →</a>' +
+        (backupDue(data) ? '<br><span class="hint">Your workouts are only on this device. <a href="import.html#backup">Download a backup</a>' + (lastBackup() ? ' (last one ' + fmtDate(lastBackup()) + ').' : '.') + '</span>' : ''));
       render();
       window.scrollTo(0, 0);
       return;
@@ -751,7 +752,8 @@ function niceTicks(min, max, count) {
   for (let v = lo; v <= hi + step / 2; v += step) ticks.push(Math.round(v * 100) / 100);
   return ticks;
 }
-function fmtVal(v) { return Math.round(v).toLocaleString('en-US'); }
+const NUM_FMT = new Intl.NumberFormat('en-US');
+function fmtVal(v) { return NUM_FMT.format(Math.round(v)); }
 function dayNum(iso) { const [y, m, d] = iso.split('-').map(Number); return Date.UTC(y, m - 1, d) / 864e5; }
 
 /* Tiny trend line for a tile: gray line, latest point in the accent color. */
@@ -972,9 +974,10 @@ function initProgress() {
   const tableEl = document.getElementById('sessTable');
 
   /* every exercise with its sessions per gym */
+  const sessIndex = allSessions(data);
   const lifts = allExerciseNames(data).map(name => {
-    const gyms = {};
-    gymsOf(data).forEach(g => { const s = sessionsFor(data, name, g); if (s.length) gyms[g] = s; });
+    const gyms = {}, c = canon(data, name);
+    gymsOf(data).forEach(g => { const s = sessIndex.get(c + '\n' + g); if (s && s.length) gyms[g] = s.slice(); });
     const all = Object.values(gyms).flat();
     if (!all.length) return null;
     const latest = all.reduce((a, b) => (b.date > a.date ? b : a));
@@ -1036,7 +1039,7 @@ function initProgress() {
       let easier = 0;
       s.forEach((x, i) => { if (i && x.date >= from && x.date <= today && daysBetween(s[i - 1].date, x.date) < BREAK_DAYS) easier += easierSets(s[i - 1], x); });
       rows.push({ name: l.name, gym: g, best, delta, prevBest, kind, easier, pr: oldBest != null && best.e1rm > oldBest ? best.e1rm - oldBest : 0,
-        stall: plateauInfo(data, l.name, g, addDays(today, 1)) });
+        stall: plateauInfo(data, l.name, g, addDays(today, 1), all) });
     }));
     const liftBtn = r => '<button type="button" class="rc-lift" data-lift="' + esc(r.name) + '" data-gym="' + esc(r.gym) + '">' + esc(r.name) + '</button>' + (isMainGym(data, r.gym) ? '' : ' ' + gymPill(data, r.gym));
     const setTxt = r => { const st = r.best.best; return fmtNum(st.weight) + (st.perDB ? 's' : '') + ' × ' + st.reps; };
@@ -1660,7 +1663,15 @@ function initImport() {
 
   /* ---- backup ---- */
   const bmsg = document.getElementById('backupMsg');
+  const showBackupWhen = () => {
+    const el = document.getElementById('backupWhen'); if (!el) return;
+    const last = lastBackup(), share = storeShare();
+    el.textContent = (last ? 'Last backup: ' + fmtDate(last) + '.' : 'No backup downloaded yet.') +
+      (share >= 0.5 ? ' Lift Log is using ' + Math.round(share * 100) + '% of the space this browser allows. Download a backup, then ask for help trimming old years before it fills up.' : '');
+  };
+  showBackupWhen();
   document.getElementById('exportBtn').onclick = () => {
+    markBackup(); showBackupWhen();
     const blob = new Blob([JSON.stringify(packData(data))], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -1670,6 +1681,7 @@ function initImport() {
   };
   // your whole history back in the notes format you started with, oldest first, years included
   document.getElementById('notesBtn').onclick = () => {
+    markBackup(); showBackupWhen();
     const list = sortedWorkouts(data).reverse();
     if (!list.length) { bmsg.innerHTML = msgHTML('No workouts to download yet.', true); return; }
     const blob = new Blob([list.map(w => workoutToNotes(data, w, true)).join('\n\n') + '\n'], { type: 'text/plain' });

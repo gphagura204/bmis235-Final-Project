@@ -1,4 +1,5 @@
 {
+  "id": "./log.html",
   "name": "Lift Log",
   "short_name": "Lift Log",
   "description": "A private workout log that reads the workouts in your notes app and shows what got stronger.",

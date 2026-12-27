@@ -7,10 +7,12 @@
    Cloudflare serves pages without ".html" (log.html redirects to /log). Browsers refuse to
    show a saved page that came from a redirect, so every page is saved under one name
    ("/log") as a plain copy, whichever address was used. */
-const CACHE = 'liftlog-v31';
+const CACHE = 'liftlog-v33';
 const PAGES = ['index', 'log', 'calendar', 'progress', 'import'];
 const FILES = ['site.css', 'exercises.js', 'core.js', 'app.js', 'manifest.webmanifest',
-  'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
+  'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
+  'fonts/manrope-latin.woff2', 'fonts/manrope-latin-ext.woff2', 'fonts/space-grotesk-latin.woff2',
+  'fonts/space-grotesk-latin-ext.woff2', 'fonts/jetbrains-mono-latin.woff2', 'fonts/jetbrains-mono-latin-ext.woff2'];
 const BASE = new URL('./', self.location).pathname; // "/" on Cloudflare, "/repo/" on GitHub Pages
 
 // "/log.html", "/log", "/log/" -> "/log"; "/", "/index.html", "/index" -> "/"
@@ -46,9 +48,8 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  const font = /fonts\.(googleapis|gstatic)\.com$/.test(url.hostname);
-  if (url.origin !== location.origin && !font) return;
-  const key = font ? req.url : keyFor(req.url);
+  if (url.origin !== location.origin) return;   // everything the site uses is on the site itself
+  const key = keyFor(req.url);
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const hit = await cache.match(key);

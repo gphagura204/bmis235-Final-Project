@@ -109,15 +109,61 @@ function packData(data) {
     exercises: w.exercises.map(ex => Object.assign(strip(ex, { warmup: '' }), { sets: ex.sets.map(st => strip(st, SET_DEFAULTS)) }))
   })) });
 }
+/* What's kept in the browser is smaller still, so decades of workouts fit: short keys, and each set
+   as a list [weight, reps, rir, reps as written, per dumbbell, note, comment] with empty ends cut off.
+   "Reps as written" is 1 when it's just the reps number. Backups keep the readable format above. */
+const STORE_FORMAT = 3;
+const W_SHORT = { id: 'i', date: 'd', gym: 'g', type: 't', note: 'o', cardio: 'c', exercises: 'e' };
+const EX_SHORT = { name: 'n', warmup: 'u', sets: 's' };
+const SET_ORDER = ['weight', 'reps', 'rir', 'repsText', 'perDB', 'note', 'comment'];
+const SET_EMPTY = [null, null, '', 0, 0, '', ''];
+function shortKeys(o, map, inner) {
+  const r = {};
+  for (const k in o) { if (o[k] === undefined) continue; const sk = map[k] || k; r[sk] = inner && k in inner ? inner[k](o[k]) : o[k]; }
+  return r;
+}
+function compactSet(st) {
+  if (Object.keys(st).some(k => !SET_ORDER.includes(k))) return st;   // something unexpected: keep it whole
+  const reps = st.reps == null ? '' : String(st.reps);
+  const a = [st.weight ?? null, st.reps ?? null, st.rir ?? '', st.repsText === reps && reps ? 1 : (st.repsText ?? 0) === '' ? 0 : (st.repsText ?? 0), st.perDB ? 1 : 0, st.note ?? '', st.comment ?? ''];
+  if (typeof st.repsText === 'number' || st.perDB === 1 || st.perDB === 0) return st;   // unusual values: keep the set whole
+  while (a.length && a[a.length - 1] === SET_EMPTY[a.length - 1]) a.pop();
+  return a;
+}
+function compactData(data) {
+  const packed = packData(data);
+  return Object.assign({}, packed, { fmt: STORE_FORMAT, workouts: packed.workouts.map(w => shortKeys(w, W_SHORT, {
+    exercises: list => list.map(ex => shortKeys(ex, EX_SHORT, { sets: sets => sets.map(compactSet) }))
+  })) });
+}
+function longKeys(o, map) {
+  const back = {}; for (const k in map) back[map[k]] = k;
+  const r = {}; for (const k in o) r[back[k] || k] = o[k]; return r;
+}
+function expandSet(a) {
+  if (!Array.isArray(a)) return a;
+  const st = {};
+  SET_ORDER.forEach((k, i) => { const v = i < a.length ? a[i] : SET_EMPTY[i]; st[k] = v; });
+  st.perDB = !!st.perDB;
+  st.repsText = st.repsText === 1 ? (st.reps == null ? '' : String(st.reps)) : st.repsText === 0 ? '' : st.repsText;
+  return st;
+}
+/* reads both formats: a workout saved compactly has "e" instead of "exercises" */
+function expandWorkout(w) {
+  if (!w || !('e' in w) || 'exercises' in w) return w;
+  const r = longKeys(w, W_SHORT);
+  r.exercises = (r.exercises || []).map(ex => { const e = longKeys(ex, EX_SHORT); e.sets = (e.sets || []).map(expandSet); return e; });
+  return r;
+}
 function unpackWorkouts(list) {
-  return (list || []).map(w => Object.assign({}, W_DEFAULTS, w, {
+  return (list || []).map(expandWorkout).map(w => Object.assign({}, W_DEFAULTS, w, {
     exercises: (w.exercises || []).map(ex => Object.assign({ warmup: '' }, ex, { sets: (ex.sets || []).map(st => Object.assign({}, SET_DEFAULTS, st)) }))
   }));
 }
 /* returns false (and says so on the page) if the browser's storage is full */
 function saveData(data) {
   if (typeof autoMerge === 'function') autoMerge(data);
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(packData(data))); return true; }
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(compactData(data))); keepStorage(); return true; }
   catch (e) {
     if (typeof document !== 'undefined' && !document.getElementById('storeFull')) {
       const bar = document.createElement('div');
@@ -127,6 +173,25 @@ function saveData(data) {
     }
     return false;
   }
+}
+/* Ask the browser not to clear Lift Log's storage when the device runs low on space. Asked once,
+   after something is saved; browsers that don't support it just skip it. */
+let keepAsked = false;
+function keepStorage() {
+  if (keepAsked) return; keepAsked = true;
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => p || navigator.storage.persist()).catch(() => {}); } catch (e) { /* not supported */ }
+}
+/* how full the browser's storage for this site is, roughly (about 5 million characters) */
+const STORE_LIMIT = 5e6;
+function storeShare() { try { return (localStorage.getItem(STORE_KEY) || '').length / STORE_LIMIT; } catch (e) { return 0; } }
+/* when a backup was last downloaded, and a gentle nudge once it's been a month (or never, after 10 workouts) */
+const BACKUP_KEY = 'liftlog.lastBackup';
+function markBackup() { try { localStorage.setItem(BACKUP_KEY, todayISO()); } catch (e) { /* storage blocked */ } }
+function lastBackup() { try { return localStorage.getItem(BACKUP_KEY) || ''; } catch (e) { return ''; } }
+function backupDue(data) {
+  const last = lastBackup();
+  if (!last) return data.workouts.length >= 10;
+  return daysBetween(last, todayISO()) >= 30 && data.workouts.some(w => w.date > last);
 }
 function loadDraft() { try { return JSON.parse(localStorage.getItem(DRAFT_KEY)); } catch (e) { return null; } }
 function saveDraft(d) { if (d) localStorage.setItem(DRAFT_KEY, JSON.stringify(d)); else localStorage.removeItem(DRAFT_KEY); }
@@ -140,7 +205,14 @@ const FILLER = new Set(['cable', 'the', 'a', 'machine']);
 /* Cable and machine versions of a lift are different lifts ("Machine Lateral Raise" at 90 lb
    is not "Cable Lateral Raise" at 15), so the key keeps those words. Version 1 dropped them. */
 const KEY_VERSION = 2;
-function nameKey(name) {
+const NAMEKEY_CACHE = new Map(), CLEAN_CACHE = new Map();
+function remember(cache, key, make) {
+  let v = cache.get(key);
+  if (v === undefined) { if (cache.size > 5000) cache.clear(); v = make(); cache.set(key, v); }
+  return v;
+}
+function nameKey(name) { const n = String(name); return remember(NAMEKEY_CACHE, n, () => makeNameKey(n)); }
+function makeNameKey(name) {
   return String(name).toLowerCase()
     .replace(/dumbbells?/g, 'db')
     .replace(/[^a-z0-9 ]+/g, ' ')
@@ -163,7 +235,7 @@ function rekeyNames(data) {
   });
   data.keyV = KEY_VERSION;
 }
-function cleanName(n) { return String(n).replace(/\s+/g, ' ').replace(/[\s:.,;-]+$/, '').trim(); }
+function cleanName(n) { n = String(n); return remember(CLEAN_CACHE, n, () => n.replace(/\s+/g, ' ').replace(/[\s:.,;-]+$/, '').trim()); }
 function canon(data, name) { const k = nameKey(name); return tidyName(data.aliases[k] || cleanName(name)); }
 function registerName(data, name) { const k = nameKey(name); if (k && !data.aliases[k]) data.aliases[k] = tidyName(cleanName(name)); }
 function mergeNames(data, fromName, toName) {
@@ -597,8 +669,13 @@ function lastPerformance(data, name, gym, beforeDate, excludeId) {
 /* your most recent workout of a day type, on or before a date (so logging an old day
    doesn't load a later one). Prefers that gym; sameGym only returns one from that gym. */
 function lastOfType(data, type, gym, onOrBefore, sameGym) {
-  const list = sortedWorkouts(data).filter(w => (!onOrBefore || w.date <= onOrBefore) && dayInfo(data, w).primary === type);
-  return list.find(w => w.gym === gym) || (sameGym ? null : list[0]) || null;
+  let any = null;   // newest first, stopping at the first one at this gym, so years of history stay quick
+  for (const w of sortedWorkouts(data)) {
+    if ((onOrBefore && w.date > onOrBefore) || dayInfo(data, w).primary !== type) continue;
+    if (w.gym === gym) return w;
+    if (!any) any = w;
+  }
+  return sameGym ? null : any;
 }
 
 function setText(s) {
@@ -1026,17 +1103,38 @@ function sessionsFor(data, name, gym) {
     if (w.gym !== gym) return;
     const sets = [];
     w.exercises.forEach(ex => { if (canonFast(ex.name) === c) sets.push(...fullSets(ex)); });
-    if (!sets.length) return;
-    let best = sets[0];
-    sets.forEach(s => { if (e1rm(s) > e1rm(best)) best = s; });
-    out.push({
-      date: w.date, gym: w.gym, sets, best, light: isLight(w),
-      heaviest: Math.max(...sets.map(s => s.weight)),
-      e1rm: Math.round(Math.max(...sets.map(e1rm))),
-      volume: Math.round(sets.reduce((n, s) => n + s.weight * s.reps, 0))
-    });
+    if (sets.length) out.push(makeSession(w, sets));
   });
   return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+/* one workout's sets of one lift, with its best set, heaviest weight, estimated max and volume */
+function makeSession(w, sets) {
+  let best = sets[0];
+  sets.forEach(s => { if (e1rm(s) > e1rm(best)) best = s; });
+  return {
+    date: w.date, gym: w.gym, sets, best, light: isLight(w),
+    heaviest: Math.max(...sets.map(s => s.weight)),
+    e1rm: Math.round(Math.max(...sets.map(e1rm))),
+    volume: Math.round(sets.reduce((n, s) => n + s.weight * s.reps, 0))
+  };
+}
+/* every lift's sessions at every gym in one pass over the workouts (the same lists sessionsFor
+   gives), keyed "lift name" + newline + "gym", so Progress stays quick with decades of history */
+function allSessions(data) {
+  const canonFast = canonMap(data);
+  const groups = new Map();
+  data.workouts.forEach(w => {
+    const per = new Map();
+    w.exercises.forEach(ex => { const c = canonFast(ex.name); if (!per.has(c)) per.set(c, []); per.get(c).push(...fullSets(ex)); });
+    per.forEach((sets, c) => {
+      if (!sets.length) return;
+      const k = c + '\n' + w.gym;
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(makeSession(w, sets));
+    });
+  });
+  groups.forEach(list => list.sort((a, b) => a.date.localeCompare(b.date)));
+  return groups;
 }
 
 /* Node test hook */
@@ -1079,8 +1177,9 @@ function gapInsight(sess) {
   const avg = a => a.reduce((n, x) => n + x, 0) / a.length;
   return { short: avg(short), long: avg(long), nShort: short.length, nLong: long.length };
 }
-function plateauInfo(data, name, gym, beforeDate) {
-  let sess = sessionsFor(data, name, gym).filter(x => x.date < beforeDate && !x.light);
+/* sessions: that lift's sessions at that gym, if the caller already has them (same as sessionsFor) */
+function plateauInfo(data, name, gym, beforeDate, sessions) {
+  let sess = (sessions || sessionsFor(data, name, gym)).filter(x => x.date < beforeDate && !x.light);
   for (let i = sess.length - 1; i > 0; i--) if (daysBetween(sess[i - 1].date, sess[i].date) >= BREAK_DAYS) { sess = sess.slice(i); break; }
   if (sess.length < STALL_SESSIONS + 1) return null;
   const recent = sess.slice(-STALL_SESSIONS);

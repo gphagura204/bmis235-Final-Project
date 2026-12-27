@@ -1,8 +1,6 @@
 # Lift Log
-**By:** Gurnihal
-**Live site:** https://bmis235-final-project.gphagura.workers.dev/ (backup: https://gphagura204.github.io/bmis235-Final-Project/)
 
-A workout log built to replace logging lifts in the notes app. No account, nothing to pay, and old notes can be pasted in so the history comes along. It works offline and can be installed on a phone like an app.
+A workout log built to replace logging lifts in the notes app. Nothing to pay, and old notes can be pasted in so the history comes along. It works offline and can be installed on a phone like an app.
 
 ## Pages
 - `index.html`: sends the site's main address straight to Log a Workout.
@@ -20,6 +18,15 @@ A workout log built to replace logging lifts in the notes app. No account, nothi
 - `app.js`: the logic for each page.
 - Privacy: workouts are saved only in the browser of whoever uses the site (localStorage). Nothing is uploaded, and nobody can see anyone else's data. Each person names their own gyms (Log → Edit gyms), and a lift is only compared with workouts at the same gym, since the machines differ.
 - Shortcuts: once installed on Android, long-press the app icon to start a Chest, Back, Leg or Upper day, or open Progress.
+
+## Keeping it running
+Lift Log is plain HTML, CSS and JavaScript with nothing to build or install: no frameworks, no outside services, fonts included. Any static web host can serve this folder as it is.
+
+- **Hosting:** Cloudflare Workers serves the repo (`wrangler.jsonc`) and redeploys on every push to `main`. A copy runs on GitHub Pages. To move hosts, upload the folder anywhere.
+- **Changing it:** edit the files and push to `main`. Then raise the number in `CACHE` at the top of `sw.js` (`liftlog-v33` → `v34`) so installed phones pick up the new files. They show the new version the second time the app opens.
+- **Your data:** workouts live in each browser's storage for this site's address, so a new phone, a new browser or a new address starts empty. Move them with Import → Download backup, then Restore from backup. Download as notes gives a plain text copy that any program can read.
+- **Storage:** about 500 characters per workout, so four workouts a week for 40 years uses about 85% of the 5 million characters a browser allows. The Backup section warns at 50%.
+- **Formats:** the browser copy uses a compact format (`compactData` in `core.js`). Backups use the readable one (`packData`). Both load, and so do backups from older versions.
 
 ## How it was built
 I chose the features (import from notes, day templates, last-time numbers, calendar colors, gym split) and tested them on my own workout notes. Claude Code wrote the code.
