@@ -1,9 +1,7 @@
 <!DOCTYPE html>
 <!--
   Author: Gurnihal
-  GU username: gphagura
-  Course: BMIS 235 - Final Project
-  Lift Log: a workout log that replaces my notes app.
+  Lift Log opens straight to Log a Workout. Anything after the address (like ?start=Chest) is kept.
 -->
 <html lang="en">
 <head>
@@ -12,106 +10,18 @@
 <meta name="author" content="Gurnihal">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0b0e13">
-<title>Home · Lift Log</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="site.css">
+<title>Lift Log</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Lift Log">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>html, body { margin: 0; background: #0b0e13; color: #e8ecf2; font-family: system-ui, sans-serif; } a { color: #c6f45b; } p { padding: 24px; }</style>
+<script>location.replace('log.html' + location.search + location.hash);</script>
+<noscript><meta http-equiv="refresh" content="0; url=log.html"></noscript>
 </head>
-<body data-page="home">
-
-<header class="top">
-  <div class="wrap">
-    <p class="kicker">BMIS 235 · Final Project</p>
-    <h1><a href="index.html" class="brand"><span class="mark" aria-hidden="true"></span>Lift Log</a></h1>
-    <nav class="menu" aria-label="Site menu">
-      <a href="index.html" aria-current="page">Home</a>
-      <a href="log.html">Log<span class="long"> a Workout</span></a>
-      <a href="calendar.html">Calendar</a>
-      <a href="progress.html">Progress</a>
-      <a href="import.html">Import<span class="long"> &amp; Exercises</span></a>
-    </nav>
-  </div>
-</header>
-
-<!-- THE PROBLEM, as the presentation's landing slide: Gurnihal's own three lines, word for word.
-     The solution card opens the live tool; the takeaways card opens the second slide. -->
-<section class="deck" id="slide" aria-label="The problem">
-  <div class="deck-stage" id="deckStage">
-    <div class="deck-top">
-      <div>
-        <p class="deck-kicker">BMIS 235 · Final Project</p>
-        <p class="deck-name">Gurnihal</p>
-      </div>
-      <p class="deck-brand"><span class="mark" aria-hidden="true"></span>Lift Log</p>
-    </div>
-    <dl class="deck-lines">
-      <div>
-        <dt><span class="num">01</span>The problem</dt>
-        <dd>I track my workouts in my notes app. It's simple, but once I write a workout down it just sits there, with no feedback or stats. To see what I've gotten stronger in, I have to scroll back through pages of workouts and compare by hand.</dd>
-      </div>
-      <div>
-        <dt><span class="num">02</span>How I found it</dt>
-        <dd>I found it by reflecting on my daily routine. I've tracked my workouts in my notes for over a year. I tried Excel and gym apps, but they never fit how I train and took too much effort to switch to, so I always went back to my notes.</dd>
-      </div>
-      <div>
-        <dt><span class="num">03</span>What "fixed" looks like</dt>
-        <dd>I can paste my notes straight into the website and see at a glance where I improved since my last workout, with graphs and diagrams of my progress and feedback and suggestions for my next workouts.</dd>
-      </div>
-    </dl>
-    <div class="deck-cards">
-      <a class="deck-card solution" href="import.html?demo=1">
-        <span class="txt"><span class="kick">Live tool</span><span class="title">The solution</span>
-          <span class="sub">Paste workouts from your notes, see what got stronger.</span></span>
-        <span class="go" aria-hidden="true">→</span>
-      </a>
-      <a class="deck-card takeaways" href="takeaways.html">
-        <span class="txt"><span class="kick">Reflection</span><span class="title">Takeaways</span>
-          <span class="sub">What this made me think, my biggest lesson, the hardest part.</span></span>
-        <span class="go" aria-hidden="true">→</span>
-      </a>
-    </div>
-  </div>
-</section>
-
-<main class="wrap">
-
-  <section class="block" aria-labelledby="solutionHead">
-    <h2 id="solutionHead">The solution</h2>
-    <p class="lead">Lift Log solves that frustration. I copy and paste the workouts I've already logged straight from my notes, written the way they are, and it gives me a full report on how I've been doing.</p>
-    <p class="lead">It graphs my progress on every lift, taking into account things like how long it's been since I last did an exercise and where it fell in that day's workout. It also shows which muscles I might not be hitting enough and suggests changes for future workouts.</p>
-    <ul class="toollist">
-      <li><a href="log.html">🏋️ Log a Workout</a><span>Pick a day and today's targets fill in from last time: more weight or one more rep, adjusted for exercise order, breaks and plateaus. Tap ✓ as you finish each set.</span></li>
-      <li><a href="calendar.html">📅 Calendar</a><span>Each gym day is colored by what you trained, with mixed days blended. Click a day to see the workout or copy it back as notes.</span></li>
-      <li><a href="progress.html">📈 Progress</a><span>What went up, what stalled, and which muscles get too little work, based on training research. Plus a graph for every lift.</span></li>
-      <li><a href="import.html">📋 Import &amp; Exercises</a><span>Paste your notes and your whole history is there from day one. About 970 exercise names are recognized, typos and shorthand included.</span></li>
-    </ul>
-    <p class="row" style="margin-bottom:0"><a class="btn" href="log.html">Start a workout →</a></p>
-  </section>
-
-  <section class="block" aria-labelledby="workHead">
-    <h2 id="workHead">Did it work?</h2>
-    <ul class="worklist">
-      <li><strong>How it was used, and by whom:</strong> A friend who tracks his workouts in his notes app the same way I do imported 5 of his past workouts and looked through the feedback it gave him.</li>
-      <li><strong>Did it fix the problem? How do I know:</strong> Yes. Before, he just had a notes page with no feedback or stats. He said everything worked, it was easy to use, and it was a great upgrade from his notes.</li>
-      <li><strong>What I changed after testing:</strong> I added tooltips so anyone can tell what each section means, and I made the gym settings customizable instead of just my two options (Regular/College).</li>
-    </ul>
-  </section>
-
-</main>
-
-<footer>
-  <div class="wrap">Built by Gurnihal · BMIS 235 Final Project · Your workouts are saved only in this browser.</div>
-</footer>
-<script src="exercises.js"></script>
-<script src="core.js"></script>
-<script src="app.js"></script>
+<body>
+<p><a href="log.html">Open Lift Log</a></p>
 </body>
 </html>

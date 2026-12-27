@@ -23,7 +23,6 @@ const dayName = t => (t === 'Legs' ? 'Leg' : t) + ' day';
 /* Gyms are the user's own list. The first is their main gym (no tag shown anywhere).
    Different gyms have different machines, so a lift is only compared with the same gym. */
 const DEFAULT_GYM = 'My gym';
-const DEMO_GYM_2 = 'Campus gym';
 function gymsOf(data) { return data && data.gyms && data.gyms.length ? data.gyms : [DEFAULT_GYM]; }
 function mainGym(data) { return gymsOf(data)[0]; }
 function isMainGym(data, g) { return !g || g === mainGym(data); }
@@ -72,134 +71,32 @@ function normalizeData(d) {
   if (data.keyV < KEY_VERSION) rekeyNames(data);
   return data;
 }
-/* Sample data switch (for showing the site, e.g. in a presentation).
-   While it's on, everything reads and writes a separate copy of the sample workouts,
-   so your own log is never touched. Turning it off throws the samples away. */
-const SAMPLE_MODE_KEY = 'liftlog.sampleMode', SAMPLE_STORE_KEY = 'liftlog.sample.v1', SAMPLE_DRAFT_KEY = 'liftlog.sampleDraft';
-function sampleMode() { try { return localStorage.getItem(SAMPLE_MODE_KEY) === '1'; } catch (e) { return false; } }
-function storeKey() { return sampleMode() ? SAMPLE_STORE_KEY : STORE_KEY; }
-function draftKey() { return sampleMode() ? SAMPLE_DRAFT_KEY : DRAFT_KEY; }
-function setSampleMode(on) {
-  localStorage.removeItem(SAMPLE_STORE_KEY); localStorage.removeItem(SAMPLE_DRAFT_KEY);
-  if (on) {
-    localStorage.setItem(SAMPLE_MODE_KEY, '1');
-    localStorage.setItem(SAMPLE_STORE_KEY, JSON.stringify(normalizeData(buildDemo())));
-  } else localStorage.removeItem(SAMPLE_MODE_KEY);
-}
+/* Older versions showed made-up sample workouts (on a first visit, or through a sample switch).
+   They're gone now: anything left of them in this browser is cleared when the site loads,
+   and the person's own workouts are kept exactly as they were. */
+const OLD_SAMPLE_KEYS = ['liftlog.sampleMode', 'liftlog.sample.v1', 'liftlog.sampleDraft', 'liftlog.demoDone'];
+const OLD_SAMPLE_GYM = 'Campus gym';
 function loadData() {
-  if (sampleMode()) {
-    try { const d = JSON.parse(localStorage.getItem(SAMPLE_STORE_KEY)); if (d && Array.isArray(d.workouts)) return normalizeData(d); } catch (e) { /* rebuild */ }
-    setSampleMode(true);
-    return normalizeData(JSON.parse(localStorage.getItem(SAMPLE_STORE_KEY)));
-  }
+  try { OLD_SAMPLE_KEYS.forEach(k => localStorage.removeItem(k)); } catch (e) { /* storage blocked */ }
+  let data = null;
   try {
     const d = JSON.parse(localStorage.getItem(STORE_KEY));
-    if (d && Array.isArray(d.workouts)) return normalizeData(d);
+    if (d && Array.isArray(d.workouts)) data = normalizeData(d);
   } catch (e) { /* fall through to empty */ }
-  // first visit ever: show made-up sample workouts so the site isn't empty
-  if (!localStorage.getItem(DEMO_DONE_KEY) && typeof buildDemo === 'function') {
-    const demo = normalizeData(buildDemo());
-    localStorage.setItem(STORE_KEY, JSON.stringify(demo));
-    return demo;
-  }
-  return normalizeData({});
+  if (!data) return normalizeData({});
+  if (dropSamples(data)) saveData(data);
+  return data;
 }
-/* The sample workouts go away for good once someone logs, imports or restores their own. */
-const DEMO_DONE_KEY = 'liftlog.demoDone';
-function leaveDemo(data) {
-  if (sampleMode()) return false;   // the sample switch keeps samples until it's turned off
-  localStorage.setItem(DEMO_DONE_KEY, '1');
-  if (!data.demo) return false;
+/* take out sample workouts (and the sample gym, if none of your own workouts use it) */
+function dropSamples(data) {
+  if (!data.demo && !data.workouts.some(w => w.demo)) return false;
   const own = data.workouts.filter(w => !w.demo);
-  const keepGyms = gymsOf(data).filter(g => g !== DEMO_GYM_2 || own.some(w => w.gym === g));
-  Object.assign(data, normalizeData({ keyV: KEY_VERSION }), { workouts: own });
+  const keepGyms = gymsOf(data).filter(g => g !== OLD_SAMPLE_GYM || own.some(w => w.gym === g));
+  if (data.demo) Object.assign(data, normalizeData({ keyV: KEY_VERSION }));
+  data.demo = false;
+  data.workouts = own;
   data.gyms = normalizeGyms({ gyms: keepGyms, workouts: own });
   return true;
-}
-
-/* ---------- sample workouts ----------
-   Invented data (not anyone's real log), dated relative to today so it always looks current:
-   about 16 weeks of chest / back / legs, upper days some weeks, a couple of College days,
-   legs done on chest day when leg day was missed, and one lift that has stalled. */
-function buildDemo() {
-  let seed = 7;
-  const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
-  const today = todayISO();
-  const start = addDays(weekStart(today), -7 * 15);
-  // name, starting weight, gain per week, dumbbell (per hand), stalled, hidden progress (same numbers, more reps left lately)
-  const L = {
-    bench: ['Bench Press', 135, 2.2], idb: ['Incline Dumbbell Press', 45, 1.4, true], pec: ['Pec Deck', 120, 0, false, true],
-    push: ['Tricep Pushdown', 45, 0.8], lat: ['Cable Lateral Raise', 10, 0.4],
-    pull: ['Wide Grip Lat Pulldown', 120, 2], row: ['Seated Cable Row', 120, 2], rfly: ['Single Arm Reverse Fly', 70, 0, false, false, true],
-    curl: ['Incline Dumbbell Curl', 20, 0.4, true], ham: ['Hammer Curl', 25, 0.4, true],
-    hack: ['Hack Squat', 140, 4], ext: ['Leg Extension', 150, 3], lcurl: ['Seated Leg Curl', 120, 2.5], calf: ['Seated Calf Raise', 135, 3],
-    ohp: ['Machine Shoulder Press', 70, 1.5], pre: ['Preacher Curl', 60, 1.2], ohx: ['Overhead Cable Tricep Extension', 30, 0.8]
-  };
-  const DAYS = {
-    Chest: ['bench', 'idb', 'pec', 'push', 'lat'], Back: ['pull', 'row', 'rfly', 'curl', 'ham'],
-    Legs: ['hack', 'ext', 'calf', 'lcurl'], Upper: ['idb', 'pull', 'ohp', 'pre', 'ohx'], ChestLegs: ['bench', 'idb', 'pec', 'ext', 'calf']
-  };
-  const round = (w, small) => small ? Math.round(w / 2.5) * 2.5 : Math.round(w / 5) * 5;
-  const exercise = (key, wk, college) => {
-    // each lift's randomness depends only on the lift and week, so changing one day's exercises doesn't reshuffle the rest
-    seed = 7 + wk * 131 + (college ? 17 : 0) + [...key].reduce((n, ch) => n * 31 + ch.charCodeAt(0), 0) % 100000;
-    rnd(); rnd();
-    const [name, base, gain, db, stall, hidden] = L[key];
-    let top = base + gain * wk + (rnd() - 0.5) * gain * 2;
-    // preacher curl moves to every other week later on and slips a little, so "What works for you" has two gap lengths to compare
-    if (key === 'pre' && wk > 7) top = base + gain * 7 - (wk - 7) * 1.2 + (rnd() - 0.5) * gain;
-    if (stall || hidden) top = base + 10;
-    if (college) top *= 1.3;
-    const small = top < 40;
-    const t = round(top, small), w1 = round(top * 0.85, small);
-    const r = stall ? 8 : 7 + Math.floor(rnd() * 3);
-    const set = (weight, reps, rir) => ({ weight, perDB: !!db, reps, repsText: String(reps), rir, note: '', comment: '' });
-    if (hidden) { const left = wk >= 14 ? '2' : wk >= 12 ? '1' : '0'; return { name, sets: [set(w1, 12, '2-3'), set(t, 10, left), set(t, 8, left)] }; }
-    return { name, sets: [set(w1, 12, rnd() < 0.5 ? '2-3' : '2'), set(t, r, rnd() < 0.5 ? '1' : '0-1'), set(t, Math.max(4, r - 2 + Math.floor(rnd() * 2)), '0')] };
-  };
-  const workouts = [];
-  for (let wk = 0; wk < 16; wk++) {
-    const mon = addDays(start, 7 * wk);
-    // most weeks: chest, back, legs (+ upper every other week). Some weeks legs get done on
-    // chest day instead, and one week legs is skipped altogether.
-    const legsOnChest = wk === 3 || wk === 9 || wk === 15, skipLegs = wk === 11;
-    const plan = [[0, legsOnChest ? 'ChestLegs' : 'Chest'], [2, 'Back']];
-    if (!legsOnChest && !skipLegs) plan.push([4, 'Legs']);
-    if (wk % 2 === 1 || wk === 15) plan.push([5, 'Upper']);
-    plan.forEach(([off, day]) => {
-      const date = addDays(mon, off);
-      if (date >= today) return; // today stays free, so a workout logged in a demo is today's
-      const college = (wk === 8 || wk === 13) && (day === 'Chest' || day === 'Back');
-      // early on, preacher curls also end back day (weekly); later only on upper days (every other week)
-      const keys = day === 'Back' && wk <= 7 && !college ? DAYS[day].concat('pre') : DAYS[day];
-      workouts.push({ id: 'demo-' + date, demo: true, date, gym: college ? DEMO_GYM_2 : DEFAULT_GYM, type: null, note: '', cardio: '',
-        exercises: keys.map(k => exercise(k, wk, college)) });
-    });
-  }
-  return { workouts, demo: true, keyV: KEY_VERSION, gyms: [DEFAULT_GYM, DEMO_GYM_2] };
-}
-/* A made-up workout for today, written the way a notes app looks, for showing the import in a
-   presentation. Built from the sample workouts' last numbers: some lifts go up, one feels easier
-   at the same numbers, one stays the same. Shorthand is used on purpose ("DB", "Lat Raises"). */
-function demoNoteText(data) {
-  const today = todayISO(), gym = mainGym(data);
-  const plan = [['Bench Press', 'Bench Press', 'up'], ['Incline Dumbbell Press', 'Incline DB Press', 'rep'],
-    ['Pec Deck', 'Pec deck', 'easier'], ['Tricep Pushdown', 'Tricep Pushdowns', 'up'], ['Cable Lateral Raise', 'Cable Lat Raises', 'same']];
-  const lines = [fmtDate(today, false) + ':'];
-  let n = 0;
-  plan.forEach(([name, written, how]) => {
-    const last = lastPerformance(data, name, gym, today);
-    if (!last) return;
-    lines.push((++n) + '. ' + written);
-    realSets(last.ex).forEach((s, j) => {
-      let w = s.weight, r = s.reps, rir = s.rir || '';
-      if (j > 0 && how === 'up') w += w < 40 ? 2.5 : 5;
-      if (j > 0 && how === 'rep') r += 1;
-      if (j > 0 && how === 'easier') rir = '3-4';
-      lines.push('SET ' + (j + 1) + '; ' + fmtNum(w) + (s.perDB ? 's' : '') + ' for ' + r + ' reps' + (rir ? ' RIR ' + rir : ''));
-    });
-  });
-  return lines.length > 1 ? lines.join('\n') : '';
 }
 
 /* Saved compactly: empty fields ("", false, null) are left out and filled back in on load,
@@ -220,7 +117,7 @@ function unpackWorkouts(list) {
 /* returns false (and says so on the page) if the browser's storage is full */
 function saveData(data) {
   if (typeof autoMerge === 'function') autoMerge(data);
-  try { localStorage.setItem(storeKey(), JSON.stringify(packData(data))); return true; }
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(packData(data))); return true; }
   catch (e) {
     if (typeof document !== 'undefined' && !document.getElementById('storeFull')) {
       const bar = document.createElement('div');
@@ -231,8 +128,8 @@ function saveData(data) {
     return false;
   }
 }
-function loadDraft() { try { return JSON.parse(localStorage.getItem(draftKey())); } catch (e) { return null; } }
-function saveDraft(d) { if (d) localStorage.setItem(draftKey(), JSON.stringify(d)); else localStorage.removeItem(draftKey()); }
+function loadDraft() { try { return JSON.parse(localStorage.getItem(DRAFT_KEY)); } catch (e) { return null; } }
+function saveDraft(d) { if (d) localStorage.setItem(DRAFT_KEY, JSON.stringify(d)); else localStorage.removeItem(DRAFT_KEY); }
 function sortedWorkouts(data) { return data.workouts.slice().sort((a, b) => b.date.localeCompare(a.date)); }
 
 /* ---------- exercise names ----------

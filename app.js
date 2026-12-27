@@ -74,6 +74,13 @@ function initLog() {
     }
     history.replaceState(null, '', 'log.html');
   }
+  // a long-press shortcut on the app icon (log.html?start=Chest) opens straight into that day,
+  // unless a workout is already in progress, which is shown instead so nothing is lost
+  let startType = params.get('start');
+  if (startType) {
+    history.replaceState(null, '', 'log.html');
+    if (!DAY_TYPES.includes(startType) || draft) startType = null;
+  }
 
   function workoutToDraft(w) {
     return {
@@ -532,9 +539,6 @@ function initLog() {
         if (!last) return;
         ex.sets.forEach((s, j) => { const c = compareSet(s.weight, s.reps, realSets(last.ex)[j], s.rir); if (c && c.easier && c.cls === 'up easier') easier++; else if (c && c.cls === 'up') beat++; });
       });
-      // logging your own workout clears the sample workouts (editing a sample keeps them)
-      const editingSample = data.workouts.some(x => x.id === w.id && x.demo);
-      if (editingSample) w.demo = true; else if (leaveDemo(data)) document.querySelector('.demobar')?.remove();
       const idx = data.workouts.findIndex(x => x.id === w.id);
       if (idx >= 0) { w.note = data.workouts[idx].note || ''; data.workouts[idx] = w; } else data.workouts.push(w);
       saveData(data);
@@ -561,7 +565,8 @@ function initLog() {
     }
   });
 
-  render();
+  if (startType) startDraft(startType, todayISO(), preferredGym());
+  else render();
 }
 
 /* =====================================================================
@@ -980,6 +985,7 @@ function initProgress() {
     tilesEl.innerHTML = '<p class="lead" style="margin:0;grid-column:1/-1">No workouts yet. <a href="import.html">Import your notes</a> or <a href="log.html">log a workout</a> and your progress shows up here.</p>';
     document.getElementById('chartBlock').hidden = true;
     const rb = document.getElementById('recapBlock'); if (rb) rb.hidden = true;
+    const jump = document.querySelector('nav.jump'); if (jump) jump.hidden = true;   // nothing to jump to yet
     return;
   }
 
@@ -1441,20 +1447,6 @@ function initImport() {
       }
     };
   }
-  // From the home slide's solution card (import.html?demo=1): a sample workout is filled in, so the
-  // demo works on any computer. Only while sample workouts are showing; a real log is never touched.
-  let demoNote = '';
-  if (new URLSearchParams(location.search).has('demo')) {
-    if (!data.workouts.length && !sampleMode()) { setSampleMode(true); location.replace('import.html?demo=1'); return; }
-    history.replaceState(null, '', 'import.html');
-    if (data.demo || sampleMode()) demoNote = demoNoteText(data);
-    if (demoNote) {
-      document.getElementById('notesInput').value = demoNote;
-      document.getElementById('importMsg').innerHTML = msgHTML('A sample workout is filled in, written the way a notes app looks. Tap <b>Read my notes</b>, then save it.');
-      document.getElementById('readBtn').classList.remove('ghost');
-      if (pasteBtn) pasteBtn.classList.add('ghost');
-    }
-  }
   document.getElementById('readBtn').onclick = () => readNotes(true);
   // the review always matches what's in the box: changing the year or the notes re-reads them
   let rereadT;
@@ -1470,10 +1462,8 @@ function initImport() {
       out.innerHTML = msgHTML('No workouts found. Each day needs to start with a date like "Nov 16:".', true);
       reviewBlock.hidden = true; return;
     }
-    // the filled-in demo workout can be saved again (it replaces itself), so a demo can be rerun
-    r.demoNote = !!demoNote && text.trim() === demoNote.trim() && (data.demo || sampleMode());
     r.workouts.forEach(w => {
-      w.dup = !r.demoNote && data.workouts.some(x => x.date === w.date && !x.demo);
+      w.dup = data.workouts.some(x => x.date === w.date);
       w.include = !w.dup;
     });
     r.workouts.sort((a, b) => a.date.localeCompare(b.date));
@@ -1569,9 +1559,6 @@ function initImport() {
   document.getElementById('saveImportBtn').onclick = () => {
     const keep = parsed.workouts.filter(w => w.include);
     if (!keep.length) { document.getElementById('importMsg').innerHTML = msgHTML('Nothing to save: every day is unchecked.', true); window.scrollTo(0, 0); return; }
-    const demoSave = parsed.demoNote;
-    if (demoSave) data.workouts = data.workouts.filter(x => !(x.demoNote && keep.some(w => w.date === x.date)));
-    else if (leaveDemo(data)) document.querySelector('.demobar')?.remove();
     keep.forEach(w => {
       const clean = {
         id: uid(), date: w.date, gym: w.gym, type: null, note: w.note, cardio: w.cardio || '',
@@ -1580,7 +1567,6 @@ function initImport() {
           sets: ex.sets.filter(s => s.weight != null || s.reps != null).map(s => ({ weight: s.weight, perDB: s.perDB, reps: s.reps, repsText: s.repsText, rir: s.rir, note: s.note, comment: s.comment || '' }))
         })).filter(ex => ex.sets.length)
       };
-      if (demoSave) Object.assign(clean, { demo: true, demoNote: true });
       clean.exercises.forEach(ex => registerName(data, ex.name));
       data.workouts.push(clean);
     });
@@ -1693,11 +1679,6 @@ function initImport() {
     a.click();
     URL.revokeObjectURL(a.href);
   };
-  if (sampleMode()) {
-    document.querySelector('label[for="restoreInput"]').hidden = true;
-    document.getElementById('wipeBtn').hidden = true;
-    bmsg.innerHTML = '<p class="hint">Sample data is on, so restoring and deleting are turned off. Your own workouts are safe.</p>';
-  }
   document.getElementById('restoreInput').onchange = e => {
     const f = e.target.files[0];
     if (!f) return;
@@ -1705,7 +1686,6 @@ function initImport() {
       const d = JSON.parse(txt);
       if (!d || !Array.isArray(d.workouts)) throw new Error('bad');
       if (!confirm('Replace everything here with the ' + d.workouts.length + ' workouts in this backup?')) return;
-      localStorage.setItem(DEMO_DONE_KEY, '1');
       data = normalizeData(Object.assign({}, d, { demo: false, workouts: d.workouts.filter(w => !w.demo) }));
       tidyData(data); saveData(data); renderExercises();
       bmsg.innerHTML = msgHTML('Restored ' + d.workouts.length + ' workouts.');
@@ -1714,7 +1694,6 @@ function initImport() {
   };
   document.getElementById('wipeBtn').onclick = () => {
     if (!confirm('Delete ALL workouts saved in this browser? Download a backup first if you might want them.')) return;
-    localStorage.setItem(DEMO_DONE_KEY, '1');
     data = normalizeData({ keyV: KEY_VERSION });
     saveData(data); saveDraft(null); renderExercises();
     bmsg.innerHTML = msgHTML('All data deleted.');
@@ -1722,58 +1701,12 @@ function initImport() {
 }
 
 /* ---------- start the right page ---------- */
-/* while the sample workouts are showing, a small note on every page says so */
-/* home page: scale the landing slide to fill the screen under the menu */
-(function deckFit() {
-  const deck = document.getElementById('slide'), stage = document.getElementById('deckStage');
-  if (!deck || !stage) return;
-  const flow = matchMedia('(max-width: 760px), (max-height: 500px), (orientation: portrait)');
-  const header = document.querySelector('header.top');
-  function fit() {
-    if (flow.matches) { deck.style.height = ''; stage.style.transform = ''; return; }
-    const h = Math.max(320, innerHeight - (header ? header.offsetHeight : 0));
-    deck.style.height = h + 'px';
-    const s = Math.min(deck.clientWidth / 1600, h / 900);
-    stage.style.transform = 'scale(' + s + ') translate(-50%, -50%)';
-  }
-  addEventListener('resize', fit);
-  fit();
-})();
-
-(function demoBanner() {
-  const main = document.querySelector('main');
-  // the sample data switch, in the footer of every page
-  const foot = document.querySelector('footer .wrap');
-  const on = sampleMode() || !!data.demo;
-  const turnOff = () => {
-    if (sampleMode()) setSampleMode(false); else { leaveDemo(data); saveData(data); saveDraft(null); }
-    location.reload();
-  };
-  if (foot) {
-    const sw = document.createElement('button');
-    sw.type = 'button'; sw.className = 'samplesw'; sw.setAttribute('role', 'switch'); sw.setAttribute('aria-checked', on);
-    sw.innerHTML = '<span class="knob" aria-hidden="true"></span>Sample data';
-    sw.onclick = () => { if (on) turnOff(); else { setSampleMode(true); location.reload(); } };
-    foot.appendChild(sw);
-  }
-  if (!on || !main || document.body.dataset.page === 'home') return;
-  const bar = document.createElement('div');
-  bar.className = 'demobar';
-  bar.innerHTML = sampleMode()
-    ? '<span><b>Sample data is on.</b> These workouts are made up. Your own are safe and come back when you turn this off.</span>' +
-      '<button type="button" class="btn ghost small" id="demoClear">Turn off</button>'
-    : '<span><b>You\'re looking at sample workouts</b> so you can see how Lift Log works. They disappear as soon as you log or import your own.</span>' +
-      '<button type="button" class="btn ghost small" id="demoClear">Clear samples</button>';
-  main.prepend(bar);
-  bar.querySelector('#demoClear').onclick = turnOff;
-})();
 ({ log: initLog, calendar: initCalendar, progress: initProgress, import: initImport })[document.body.dataset.page]?.();
 
 /* ---------- subtle tooltips ----------
    Hover (or keyboard focus) for a moment on a menu item or button to see what
    it does. On a phone, press and hold. */
 const TIPS = [
-  ['nav.menu a[href="index.html"]', 'Your problem, the solution, and whether it worked'],
   ['nav.menu a[href="log.html"]', 'Start a workout with today\'s targets filled in'],
   ['nav.menu a[href="calendar.html"]', 'Every gym day, colored by what you trained'],
   ['nav.menu a[href="progress.html"]', 'Muscle balance and a graph for every lift'],
@@ -1823,8 +1756,6 @@ const TIPS = [
   ['#exportBtn', 'Download a file with all your workouts'],
   ['label[for="restoreInput"]', 'Load a backup file, on this or another device'],
   ['#wipeBtn', 'Erase everything saved in this browser'],
-  ['#demoClear', 'Hide the sample workouts'],
-  ['.samplesw', 'Show made-up sample workouts instead of yours, e.g. for a demo. Yours stay safe'],
   ['#notesBtn', 'Download your whole history as text, in the same format as your notes'],
   // weekly goal
   ['.gchip.on:not(.bonus)', 'Done this week'],
