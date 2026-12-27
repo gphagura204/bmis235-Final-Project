@@ -40,7 +40,7 @@
     <ul class="importtips">
       <li><b>More than one gym?</b> Name it after the date (<code>Nov 16: College</code> or <code>Nov 16: at Gold's Gym</code>). Days without one go to your main gym.</li>
       <li><b>Older notes?</b> Add the year (<code>Nov 16, 2024:</code>) or put a line with just the year above them. Otherwise the year below is used, and dates after today count as last year.</li>
-      <li>Days you've already logged are skipped. Nothing leaves this browser.</li>
+      <li>Days you've already logged are skipped. Your notes are read right here on this device.</li>
     </ul>
     <textarea class="notes" id="notesInput" placeholder="Jan 6: College&#10;1. Bench Press&#10;SET 1; 135 for 10 reps&#10;SET 2; 155 for 8 reps RIR 1"></textarea>
     <div class="actions">
@@ -59,6 +59,12 @@
       <button class="btn" id="saveImportBtn">Save workouts</button>
       <button class="btn ghost" id="cancelImportBtn">Cancel</button>
     </div>
+  </section>
+
+  <section class="block" id="account" hidden>
+    <h2>Account</h2>
+    <p class="lead">Sign in on your phone and computer to keep the same workouts on both. Optional: without an account, everything stays on this device.</p>
+    <div id="accountBox"></div>
   </section>
 
   <section class="block" id="backup">
@@ -88,6 +94,7 @@
 
 <script src="exercises.js"></script>
 <script src="core.js"></script>
+<script src="sync.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

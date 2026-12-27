@@ -7,10 +7,10 @@
    Cloudflare serves pages without ".html" (log.html redirects to /log). Browsers refuse to
    show a saved page that came from a redirect, so every page is saved under one name
    ("/log") as a plain copy, whichever address was used. */
-const CACHE = 'liftlog-v33';
+const CACHE = 'liftlog-v34';
 const PAGES = ['index', 'log', 'calendar', 'progress', 'import'];
 const FILES = ['site.css', 'exercises.js', 'core.js', 'app.js', 'manifest.webmanifest',
-  'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
+  'sync.js', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
   'fonts/manrope-latin.woff2', 'fonts/manrope-latin-ext.woff2', 'fonts/space-grotesk-latin.woff2',
   'fonts/space-grotesk-latin-ext.woff2', 'fonts/jetbrains-mono-latin.woff2', 'fonts/jetbrains-mono-latin-ext.woff2'];
 const BASE = new URL('./', self.location).pathname; // "/" on Cloudflare, "/repo/" on GitHub Pages

@@ -678,3 +678,14 @@ html { scroll-behavior: smooth; }
 .vsprev.flat { color: var(--muted); background: rgba(141, 151, 168, .10); font-weight: 500; }
 .flagnote:empty { display: none; }
 
+
+/* ---------- account and sync ---------- */
+.acctform .row { margin-bottom: 4px; }
+.acctform .field input { width: 220px; max-width: 100%; }
+.acctline { margin: 0 0 4px; }
+.muted { color: var(--muted); }
+.badtext { color: #fca5a5; }
+.syncnote { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: 12px;
+  padding: 10px 12px 10px 16px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line-2); box-shadow: 0 10px 30px rgba(0,0,0,.45);
+  font-size: 14px; max-width: calc(100vw - 24px); }
+@media (max-width: 560px) { .acctform .field, .acctform .field input { width: 100%; } }

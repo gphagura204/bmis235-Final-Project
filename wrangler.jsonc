@@ -1,5 +1,11 @@
 {
+  // Cloudflare redeploys this on every push to main (Workers Builds).
   "name": "bmis235-final-project",
+  "main": "worker.js",
   "compatibility_date": "2025-09-01",
-  "assets": { "directory": ".", "not_found_handling": "404-page" }
+  // the site's files; worker.js only runs for /api/ (accounts) and for addresses that don't exist
+  "assets": { "directory": ".", "binding": "ASSETS" },
+  // one small private database per account, created automatically on deploy
+  "durable_objects": { "bindings": [{ "name": "ACCOUNTS", "class_name": "Account" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Account"] }]
 }

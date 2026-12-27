@@ -549,7 +549,7 @@ function initLog() {
         (beat ? ' You beat last time on ' + beat + ' set' + (beat > 1 ? 's' : '') + '. 💪' : '') +
         (easier ? ' ' + easier + ' set' + (easier > 1 ? 's' : '') + ' felt easier at the same numbers: hidden progress.' : '') +
         ' <a href="calendar.html?date=' + w.date + '">See it on the calendar →</a>' +
-        (backupDue(data) ? '<br><span class="hint">Your workouts are only on this device. <a href="import.html#backup">Download a backup</a>' + (lastBackup() ? ' (last one ' + fmtDate(lastBackup()) + ').' : '.') + '</span>' : ''));
+        (backupDue(data) && !account() ? '<br><span class="hint">Your workouts are only on this device. <a href="import.html#backup">Download a backup</a>' + (lastBackup() ? ' (last one ' + fmtDate(lastBackup()) + ').' : '.') + '</span>' : ''));
       render();
       window.scrollTo(0, 0);
       return;
@@ -1697,19 +1697,131 @@ function initImport() {
     f.text().then(txt => {
       const d = JSON.parse(txt);
       if (!d || !Array.isArray(d.workouts)) throw new Error('bad');
-      if (!confirm('Replace everything here with the ' + d.workouts.length + ' workouts in this backup?')) return;
+      if (!confirm('Replace everything here with the ' + d.workouts.length + ' workouts in this backup?' +
+        (typeof account === 'function' && account() ? ' You\'re signed in, so your other devices get the same workouts.' : ''))) return;
       data = normalizeData(Object.assign({}, d, { demo: false, workouts: d.workouts.filter(w => !w.demo) }));
       tidyData(data); saveData(data); renderExercises();
       bmsg.innerHTML = msgHTML('Restored ' + d.workouts.length + ' workouts.');
     }).catch(() => { bmsg.innerHTML = msgHTML('That file isn\'t a Lift Log backup.', true); });
     e.target.value = '';
   };
-  document.getElementById('wipeBtn').onclick = () => {
-    if (!confirm('Delete ALL workouts saved in this browser? Download a backup first if you might want them.')) return;
+  document.getElementById('wipeBtn').onclick = async () => {
+    const acct = typeof account === 'function' && account();
+    if (!confirm(acct
+      ? 'Delete ALL workouts on this device and delete your account "' + acct.user + '"? Other devices keep their own copies. Download a backup first if you might want them.'
+      : 'Delete ALL workouts saved in this browser? Download a backup first if you might want them.')) return;
+    if (acct) {
+      try { await deleteAccount(); }
+      catch (e) { if (!confirm(syncErrorText(e) + ' Delete this device\'s workouts anyway? The account keeps its copy.')) return; signOut(); }
+      drawAccount();
+    }
     data = normalizeData({ keyV: KEY_VERSION });
     saveData(data); saveDraft(null); renderExercises();
-    bmsg.innerHTML = msgHTML('All data deleted.');
+    bmsg.innerHTML = msgHTML(acct ? 'All data and the account deleted.' : 'All data deleted.');
   };
+
+  /* ---------- account (sync.js) ---------- */
+  const acctSec = document.getElementById('account');
+  let acctMode = 'signin', acctMsg = '', acctBad = false;
+  let serviceOk = false;
+  function drawAccount() {
+    if (!acctSec) return;
+    acctSec.hidden = !(serviceOk || account());   // signed in: always show, so signing out stays possible
+    if (acctSec.hidden) return;
+    const box = document.getElementById('accountBox'), a = account();
+    const note = acctMsg ? msgHTML(esc(acctMsg), acctBad) : '';
+    if (a) {
+      const st = syncState;
+      const status = st && !st.ok ? st.error : st && st.at ? 'Synced ' + ago(st.at) + '.' : a.syncedAt ? 'Last synced ' + ago(a.syncedAt) + '.' : 'Syncing…';
+      if (acctMode === 'repass') {
+        box.innerHTML = '<form class="acctform" data-form="repass" novalidate><p class="acctline">Signed in as <b>' + esc(a.user) + '</b>.</p>' +
+          '<input type="text" name="username" value="' + esc(a.user) + '" autocomplete="username" hidden>' +
+          '<div class="row"><label class="field">Current password <input name="password" type="password" autocomplete="current-password" maxlength="200" required></label>' +
+          '<label class="field">New password <input name="password1" type="password" autocomplete="new-password" maxlength="200" required></label>' +
+          '<label class="field">New password again <input name="password2" type="password" autocomplete="new-password" maxlength="200" required></label></div>' +
+          '<div class="actions"><button class="btn" type="submit">Change password</button><button class="btn ghost" type="button" data-acct="cancel">Cancel</button></div>' +
+          '<p class="hint">Your other devices will ask you to sign in again with the new password.</p>' + note + '</form>';
+        return;
+      }
+      box.innerHTML = '<p class="acctline">Signed in as <b>' + esc(a.user) + '</b>. <span class="' + (st && !st.ok ? 'badtext' : 'muted') + '">' + esc(status) + '</span></p>' +
+        '<div class="actions"><button class="btn ghost" type="button" data-acct="sync">Sync now</button>' +
+        '<button class="btn ghost" type="button" data-acct="signout">Sign out</button>' +
+        '<button class="btn ghost" type="button" data-acct="repass">Change password</button>' +
+        '<button class="btn danger" type="button" data-acct="delete">Delete account</button></div>' + note;
+      return;
+    }
+    const create = acctMode === 'create';
+    box.innerHTML = '<form class="acctform" novalidate>' +
+      '<div class="row">' +
+      '<label class="field">Username <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" required></label>' +
+      '<label class="field">Password <input name="password" type="password" autocomplete="' + (create ? 'new-password' : 'current-password') + '" maxlength="200" required></label>' +
+      (create ? '<label class="field">Password again <input name="password2" type="password" autocomplete="new-password" maxlength="200" required></label>' : '') +
+      '</div>' +
+      '<div class="actions"><button class="btn" type="submit">' + (create ? 'Create account' : 'Sign in') + '</button>' +
+      '<button class="btn ghost" type="button" data-acct="mode">' + (create ? 'I already have an account' : 'Create an account') + '</button></div>' +
+      '<p class="hint">' + (create
+        ? 'No email needed. Your workouts are encrypted on this device, so only your password can open them. It can\'t be reset if you forget it, so keep it somewhere safe.'
+        : 'Workouts already on this device are added to your account.') + '</p>' + note + '</form>';
+  }
+  function ago(t) {
+    const m = Math.round((Date.now() - t) / 60000);
+    if (m < 1) return 'just now';
+    if (m < 60) return m + ' min ago';
+    if (m < 24 * 60) return Math.round(m / 60) + ' h ago';
+    const d = new Date(t);
+    return fmtDate(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'));
+  }
+  const acctNote = (text, bad) => { acctMsg = text; acctBad = !!bad; drawAccount(); };
+  if (acctSec) {
+    acctSec.addEventListener('submit', async e => {
+      e.preventDefault();
+      const f = e.target;
+      if (f.dataset.form === 'repass') {
+        if (f.password1.value.length < 8) return acctNote('Use a new password of at least 8 characters.', true);
+        if (f.password1.value !== f.password2.value) return acctNote('The two new passwords don\'t match.', true);
+        const btn = f.querySelector('button[type="submit"]');
+        btn.disabled = true; btn.textContent = 'Changing…';
+        try { await changePassword(f.password.value, f.password1.value); acctMode = 'signin'; acctNote('Password changed.'); }
+        catch (err) { acctNote(err.code === 401 ? 'That\'s not your current password.' : syncErrorText(err), true); }
+        return;
+      }
+      const user = cleanUser(f.username.value), pass = f.password.value, create = acctMode === 'create';
+      if (!/^[a-z0-9._-]{3,32}$/.test(user)) return acctNote('Pick a username of 3 to 32 letters, numbers, dots, dashes or underscores.', true);
+      if (pass.length < 8) return acctNote('Use a password of at least 8 characters.', true);
+      if (create && pass !== f.password2.value) return acctNote('The two passwords don\'t match.', true);
+      const btn = f.querySelector('button[type="submit"]');
+      btn.disabled = true; btn.textContent = create ? 'Creating…' : 'Signing in…';
+      try {
+        if (create) await createAccount(user, pass); else await signIn(user, pass);
+        location.reload();   // show the merged workouts
+      } catch (err) {
+        acctNote(err.code === 409 && !create ? SYNC_ERRORS[401] : syncErrorText(err), true);
+        const u = acctSec.querySelector('input[name="username"]'); if (u) u.value = user;
+      }
+    });
+    acctSec.addEventListener('click', async e => {
+      const b = e.target.closest('[data-acct]'); if (!b) return;
+      const act = b.dataset.acct;
+      if (act === 'mode') { acctMode = acctMode === 'create' ? 'signin' : 'create'; acctMsg = ''; drawAccount(); acctSec.querySelector('input').focus(); return; }
+      if (act === 'repass' || act === 'cancel') { acctMode = act === 'repass' ? 'repass' : 'signin'; acctMsg = ''; drawAccount(); if (act === 'repass') acctSec.querySelector('input[type="password"]').focus(); return; }
+      if (act === 'sync') { b.disabled = true; b.textContent = 'Syncing…'; await syncNow(); acctMsg = ''; drawAccount(); return; }
+      if (act === 'signout') {
+        if (!confirm('Sign out on this device? Your workouts stay here; they just stop syncing.')) return;
+        signOut(); acctNote('Signed out. Your workouts are still on this device.');
+        return;
+      }
+      if (act === 'delete') {
+        const a = account();
+        if (!confirm('Delete the account "' + a.user + '"? Its copy of your workouts is erased. The workouts on this device stay, and other devices keep theirs.')) return;
+        try { await deleteAccount(); acctNote('Account deleted. Your workouts are still on this device.'); }
+        catch (err) { acctNote(syncErrorText(err), true); }
+      }
+    });
+    onSync(st => { if (account()) { acctMsg = ''; drawAccount(); } else if (st && st.signedOut) acctNote(st.error, true); });
+    serviceOk = localStorage.getItem(SERVICE_KEY) === '1' && syncAvailable();
+    drawAccount();
+    serviceHere().then(yes => { if (yes !== serviceOk) { serviceOk = yes; drawAccount(); } });
+  }
 }
 
 /* ---------- start the right page ---------- */
@@ -1719,6 +1831,10 @@ function initImport() {
    Hover (or keyboard focus) for a moment on a menu item or button to see what
    it does. On a phone, press and hold. */
 const TIPS = [
+  ['[data-acct="sync"]', 'Get changes from your other devices now (this also happens on its own)'],
+  ['[data-acct="signout"]', 'Stop syncing on this device. Your workouts stay here.'],
+  ['[data-acct="repass"]', 'Pick a new password. Your other devices will ask you to sign in again.'],
+  ['[data-acct="delete"]', 'Erase the account and its copy. The workouts on your devices stay.'],
   ['nav.menu a[href="log.html"]', 'Start a workout with today\'s targets filled in'],
   ['nav.menu a[href="calendar.html"]', 'Every gym day, colored by what you trained'],
   ['nav.menu a[href="progress.html"]', 'Muscle balance and a graph for every lift'],
@@ -1882,6 +1998,20 @@ function applyTips(root) {
   new MutationObserver(() => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; applyTips(document); }); })
     .observe(document.body, { childList: true, subtree: true });
 })();
+
+/* signed in: say so in the footer, and offer a refresh when another device brings new workouts */
+if (typeof account === 'function' && account()) {
+  const f = document.querySelector('footer .wrap');
+  if (f) f.textContent = 'Lift Log · Synced to your account, encrypted on this device.';
+}
+if (typeof onSync === 'function') onSync(s => {
+  if (!s || !s.ok || !s.changed || document.getElementById('syncNote') || document.body.dataset.page === 'import') return;
+  const n = document.createElement('div');
+  n.id = 'syncNote'; n.className = 'syncnote'; n.setAttribute('role', 'status');
+  n.innerHTML = '<span>' + (s.fromTab ? 'Your workouts changed in another tab.' : 'New changes from your other devices.') + '</span> <button class="btn small" type="button">Refresh</button>';
+  n.querySelector('button').onclick = () => location.reload();
+  document.body.appendChild(n);
+});
 
 /* save the site on this device so it opens with no signal (see sw.js) */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {

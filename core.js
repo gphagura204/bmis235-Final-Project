@@ -1,7 +1,7 @@
 /* =====================================================================
    core.js · Lift Log shared code
    Storage, the notes reader, exercise names, muscle groups, day labels.
-   Everything is saved in this browser (localStorage). No account needed.
+   Everything is saved in this browser (localStorage). An account is optional (sync.js).
    ===================================================================== */
 
 const STORE_KEY = 'liftlog.v1';
@@ -66,7 +66,7 @@ function fmtDate(iso, withYear) {
 /* ---------- storage ---------- */
 /* shape any saved or restored object into the current format */
 function normalizeData(d) {
-  const data = { workouts: unpackWorkouts(d.workouts), aliases: d.aliases || {}, muscles: d.muscles || {}, targets: d.targets || {}, autoMerged: d.autoMerged || [], keepApart: d.keepApart || [], keyV: d.keyV || 1, plan: normalizePlan(d.plan), demo: !!d.demo, gyms: normalizeGyms(d) };
+  const data = { workouts: unpackWorkouts(d.workouts), aliases: d.aliases || {}, muscles: d.muscles || {}, targets: d.targets || {}, autoMerged: d.autoMerged || [], keepApart: d.keepApart || [], keyV: d.keyV || 1, plan: normalizePlan(d.plan), demo: !!d.demo, gyms: normalizeGyms(d) , deleted: d.deleted || {}, settingsAt: d.settingsAt || 0 };
   data.workouts.forEach(w => { if (!w.gym) w.gym = data.gyms[0]; });
   if (data.keyV < KEY_VERSION) rekeyNames(data);
   return data;
@@ -83,8 +83,9 @@ function loadData() {
     const d = JSON.parse(localStorage.getItem(STORE_KEY));
     if (d && Array.isArray(d.workouts)) data = normalizeData(d);
   } catch (e) { /* fall through to empty */ }
-  if (!data) return normalizeData({});
-  if (dropSamples(data)) saveData(data);
+  if (!data) data = normalizeData({});
+  else if (dropSamples(data)) saveData(data);
+  if (typeof trackLoaded === 'function') trackLoaded(data);   // sync.js: what changes from here on
   return data;
 }
 /* take out sample workouts (and the sample gym, if none of your own workouts use it) */
@@ -163,7 +164,12 @@ function unpackWorkouts(list) {
 /* returns false (and says so on the page) if the browser's storage is full */
 function saveData(data) {
   if (typeof autoMerge === 'function') autoMerge(data);
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(compactData(data))); keepStorage(); return true; }
+  if (typeof stampChanges === 'function') stampChanges(data);   // sync.js: note what changed, for other devices
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(compactData(data))); keepStorage();
+    if (typeof afterSaved === 'function') afterSaved();
+    return true;
+  }
   catch (e) {
     if (typeof document !== 'undefined' && !document.getElementById('storeFull')) {
       const bar = document.createElement('div');
@@ -830,7 +836,11 @@ function editDistance(a, b, max) {
   }
   return d[a.length][b.length];
 }
-function fixWord(w) {
+/* the same word always gets the same fix, so each is worked out once (real notes repeat the
+   same few dozen words thousands of times, and each fresh check compares against every word) */
+const FIX_CACHE = new Map();
+function fixWord(w) { return remember(FIX_CACHE, w, () => fixWordFresh(w)).slice(); }
+function fixWordFresh(w) {
   const V = vocab();
   if (V.has(w) || /^\d+$/.test(w)) return [w];
   // cut short: "incl" -> incline, "conc" -> concentration (shortest, then most used)
