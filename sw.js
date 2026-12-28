@@ -2,12 +2,13 @@
    Every page and file is saved on the device the first time the site opens, so it loads and
    saves workouts with no signal. Files are served from the saved copy straight away and
    refreshed in the background, so a new version shows up on the next visit.
-   Workouts themselves never pass through here: they live in the browser's localStorage.
+   Workouts themselves never pass through here: they live in the browser's localStorage, and
+   account requests (/api/) go straight to the network.
 
    Cloudflare serves pages without ".html" (log.html redirects to /log). Browsers refuse to
    show a saved page that came from a redirect, so every page is saved under one name
    ("/log") as a plain copy, whichever address was used. */
-const CACHE = 'liftlog-v34';
+const CACHE = 'liftlog-v35';
 const PAGES = ['index', 'log', 'calendar', 'progress', 'import'];
 const FILES = ['site.css', 'exercises.js', 'core.js', 'app.js', 'manifest.webmanifest',
   'sync.js', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
@@ -49,6 +50,7 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;   // everything the site uses is on the site itself
+  if (url.pathname.startsWith(BASE + 'api/')) return;   // the account service: always live, never saved
   const key = keyFor(req.url);
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);

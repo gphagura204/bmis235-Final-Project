@@ -1795,8 +1795,10 @@ function initImport() {
         if (create) await createAccount(user, pass); else await signIn(user, pass);
         location.reload();   // show the merged workouts
       } catch (err) {
+        const typed = [...f.querySelectorAll('input')].map(i => [i.name, i.value]);
         acctNote(err.code === 409 && !create ? SYNC_ERRORS[401] : syncErrorText(err), true);
-        const u = acctSec.querySelector('input[name="username"]'); if (u) u.value = user;
+        // keep what was typed, so trying again after a lost signal is one tap
+        typed.forEach(([n, v]) => { const i = acctSec.querySelector('input[name="' + n + '"]'); if (i) i.value = v; });
       }
     });
     acctSec.addEventListener('click', async e => {
@@ -2000,9 +2002,26 @@ function applyTips(root) {
 })();
 
 /* signed in: say so in the footer, and offer a refresh when another device brings new workouts */
-if (typeof account === 'function' && account()) {
+/* links on the right of the footer, with a dot between them */
+function footLink(f, html) {
+  let g = f.querySelector('.footlinks');
+  if (!g) { g = document.createElement('span'); g.className = 'footlinks'; f.appendChild(g); }
+  g.insertAdjacentHTML('beforeend', (g.children.length ? '<span class="dot"> · </span>' : '') + html);
+}
+function dropFootLink(el) {
+  const prev = el.previousElementSibling, next = el.nextElementSibling;
+  if (prev && prev.classList.contains('dot')) prev.remove(); else if (next && next.classList.contains('dot')) next.remove();
+  el.remove();
+}
+if (typeof account === 'function') {
   const f = document.querySelector('footer .wrap');
-  if (f) f.textContent = 'Lift Log · Synced to your account, encrypted on this device.';
+  if (f && account()) f.textContent = 'Lift Log · Synced to your account, encrypted on this device.';
+  else if (f && syncAvailable() && document.body.dataset.page !== 'import') {
+    // point to the Account section once this site is known to have it
+    const link = () => { if (!f.querySelector('a[href="import.html#account"]')) footLink(f, '<a href="import.html#account">Sync your phone and computer</a>'); };
+    const seen = localStorage.getItem(SERVICE_KEY);
+    if (seen === '1') link(); else if (seen === null) serviceHere().then(yes => { if (yes) link(); });
+  }
 }
 if (typeof onSync === 'function') onSync(s => {
   if (!s || !s.ok || !s.changed || document.getElementById('syncNote') || document.body.dataset.page === 'import') return;
@@ -2012,6 +2031,24 @@ if (typeof onSync === 'function') onSync(s => {
   n.querySelector('button').onclick = () => location.reload();
   document.body.appendChild(n);
 });
+
+/* "Install the app" in the footer whenever the browser offers it (Chrome, Edge, Samsung Internet);
+   hidden once installed or when already running as the app */
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault(); installPrompt = e;
+  const f = document.querySelector('footer .wrap');
+  if (!f || f.querySelector('.installbtn') || matchMedia('(display-mode: standalone)').matches) return;
+  footLink(f, '<button class="linkbtn installbtn" type="button" data-tip="Add Lift Log to your home screen or desktop. It opens like an app and works with no signal.">Install the app</button>');
+  f.querySelector('.installbtn').onclick = async () => {
+    if (!installPrompt) return;
+    installPrompt.prompt();
+    const choice = await installPrompt.userChoice.catch(() => null);
+    if (choice && choice.outcome === 'accepted') { const b = f.querySelector('.installbtn'); if (b) dropFootLink(b); }
+    installPrompt = null;
+  };
+});
+window.addEventListener('appinstalled', () => { const b = document.querySelector('.installbtn'); if (b) dropFootLink(b); });
 
 /* save the site on this device so it opens with no signal (see sw.js) */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {

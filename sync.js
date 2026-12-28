@@ -168,13 +168,22 @@ function mergeLogs(here, there, firstSync) {
   there.workouts.forEach(w => byId.set(w.id, w));
   here.workouts.forEach(w => { const o = byId.get(w.id); if (!o || (w.at || 0) >= (o.at || 0)) byId.set(w.id, w); });
   let workouts = [...byId.values()].filter(w => !(deleted[w.id] >= (w.at || 0)));
-  // the same day imported on two devices before they synced: keep one (the same one on both)
-  const same = new Map();
+  // The same session on both devices under different ids (the same notes imported on each, or the
+  // same day logged twice): same date and the same exercises in order. Only workouts the two
+  // devices haven't shared yet are matched this way; the newer one is kept (the same one on both).
+  const idsHere = new Set(here.workouts.map(w => w.id)), idsThere = new Set(there.workouts.map(w => w.id));
+  const unshared = w => !(idsHere.has(w.id) && idsThere.has(w.id));
+  const sessionKey = w => w.date + '|' + (w.exercises.length ? w.exercises.map(ex => String(ex.name).trim().toLowerCase()).join('|') : 'cardio:' + (w.cardio || '') + '|' + (w.note || ''));
+  const newer = (a, b) => (a.at || 0) > (b.at || 0) || ((a.at || 0) === (b.at || 0) && a.id < b.id);
+  const keep = new Map();
   workouts.forEach(w => {
-    const k = workoutSig(w), o = same.get(k);
-    if (!o || (w.at || 0) > (o.at || 0) || ((w.at || 0) === (o.at || 0) && w.id < o.id)) same.set(k, w);
+    const k = unshared(w) ? sessionKey(w) : 'id:' + w.id;
+    const o = keep.get(k);
+    if (!o) keep.set(k, w);
+    else if (idsHere.has(o.id) === idsHere.has(w.id) && idsThere.has(o.id) === idsThere.has(w.id)) keep.set('id:' + w.id, w);   // two on the same side: not a copy
+    else if (newer(w, o)) keep.set(k, w);
   });
-  workouts = [...same.values()].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  workouts = [...keep.values()].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
   // forget deletions after three years
   const cutoff = Date.now() - 3 * 365 * 864e5;
   Object.keys(deleted).forEach(id => { if (deleted[id] < cutoff) delete deleted[id]; });
