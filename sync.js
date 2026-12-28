@@ -169,11 +169,11 @@ function mergeLogs(here, there, firstSync) {
   here.workouts.forEach(w => { const o = byId.get(w.id); if (!o || (w.at || 0) >= (o.at || 0)) byId.set(w.id, w); });
   let workouts = [...byId.values()].filter(w => !(deleted[w.id] >= (w.at || 0)));
   // The same session on both devices under different ids (the same notes imported on each, or the
-  // same day logged twice): same date and the same exercises in order. Only workouts the two
+  // same day logged twice): same date, the same exercises in order with the same number of sets. Only workouts the two
   // devices haven't shared yet are matched this way; the newer one is kept (the same one on both).
   const idsHere = new Set(here.workouts.map(w => w.id)), idsThere = new Set(there.workouts.map(w => w.id));
   const unshared = w => !(idsHere.has(w.id) && idsThere.has(w.id));
-  const sessionKey = w => w.date + '|' + (w.exercises.length ? w.exercises.map(ex => String(ex.name).trim().toLowerCase()).join('|') : 'cardio:' + (w.cardio || '') + '|' + (w.note || ''));
+  const sessionKey = w => w.date + '|' + (w.exercises.length ? w.exercises.map(ex => String(ex.name).trim().toLowerCase() + ':' + ex.sets.length).join('|') : 'cardio:' + (w.cardio || '') + '|' + (w.note || ''));
   const newer = (a, b) => (a.at || 0) > (b.at || 0) || ((a.at || 0) === (b.at || 0) && a.id < b.id);
   const keep = new Map();
   workouts.forEach(w => {
