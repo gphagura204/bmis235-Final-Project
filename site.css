@@ -690,3 +690,10 @@ html { scroll-behavior: smooth; }
   font-size: 14px; max-width: calc(100vw - 24px); }
 @media (max-width: 560px) { .acctform .field, .acctform .field input { width: 100%; } }
 footer .linkbtn { padding: 0; font: inherit; color: var(--accent); }
+.acctform .actions .linkbtn { align-self: center; }
+.acctform .row + .row { margin-top: 12px; }
+.acctform .field input[name="code"] { width: 290px; font-family: var(--mono); letter-spacing: .03em; }
+.reccard { padding: 14px 16px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--surface-2); max-width: 560px; }
+.reccode { margin: 6px 0 10px; font-family: var(--mono); font-size: 20px; font-weight: 600; letter-spacing: .06em; color: var(--accent); user-select: all; overflow-wrap: anywhere; }
+.recnudge { color: var(--text); }
+@media (max-width: 560px) { .reccode { font-size: 17px; } }

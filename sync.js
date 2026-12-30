@@ -3,10 +3,13 @@
 
    Optional and private:
    - Nothing leaves the device until someone signs in.
-   - The log is encrypted here, with a key made from the password, before it's sent.
-     The server (worker.js) stores only that encrypted copy and can't read it.
-     So there is no password reset: a forgotten password can't open the account's copy,
-     but every device still has its own.
+   - The log is encrypted here, before it's sent, with the account's own key. The server
+     (worker.js) keeps that key only locked: once with the password and once with the
+     recovery code. It can't unlock either, so it can't read a workout.
+   - A forgotten password is fixed two ways, both in the browser: a device that's still signed
+     in already has the key and can lock it with a new password, and on any other device the
+     recovery code unlocks it. Accounts made before recovery codes existed use a key made from
+     the password itself (no locked copy) until a recovery code is made.
    - The device's own copy is always what the app uses. Sync runs in the background when a
      page opens, after a save, and when the app comes back to the screen. With no signal or
      if the service ever goes away, everything keeps working on the device.
@@ -61,6 +64,32 @@ async function accountKeys(user, password) {
   const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('liftlog-account-v1:' + user), iterations: 600000 }, base, 512));
   return { user, id: await sha256Hex('liftlog-id-v1:' + user), auth: toB64(bits.slice(0, 32)), key: toB64(bits.slice(32)) };
 }
+/* the recovery code: 20 characters, no look-alike letters (100 bits of randomness), shown once */
+const CODE_LETTERS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+function newRecoveryCode() {
+  const b = crypto.getRandomValues(new Uint8Array(20));
+  return [...b].map(x => CODE_LETTERS[x & 31]).join('').replace(/(.{4})(?!$)/g, '$1-');
+}
+/* what someone types back: any case, with or without dashes, O for 0 and I or L for 1 */
+function cleanCode(c) { return String(c || '').toUpperCase().replace(/O/g, '0').replace(/[IL]/g, '1').replace(/[^0-9A-Z]/g, ''); }
+async function recoveryKeys(user, code) {
+  const base = await crypto.subtle.importKey('raw', enc.encode(cleanCode(code)), 'PBKDF2', false, ['deriveBits']);
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('liftlog-recovery-v1:' + cleanUser(user)), iterations: 200000 }, base, 512));
+  return { auth: toB64(bits.slice(0, 32)), key: toB64(bits.slice(32)) };
+}
+/* lock and unlock the account's key with a key made from a password or the recovery code */
+async function lockKey(keyB64, withB64) {
+  const k = await crypto.subtle.importKey('raw', fromB64(withB64), 'AES-GCM', false, ['encrypt']);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, fromB64(keyB64)));
+  const out = new Uint8Array(13 + ct.length); out[0] = 1; out.set(iv, 1); out.set(ct, 13);
+  return toB64(out);
+}
+async function unlockKey(lockedB64, withB64) {
+  const all = fromB64(lockedB64);
+  const k = await crypto.subtle.importKey('raw', fromB64(withB64), 'AES-GCM', false, ['decrypt']);
+  return toB64(new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.slice(1, 13) }, k, all.slice(13))));
+}
 async function squeeze(bytes, how) {
   const stream = new Blob([bytes]).stream().pipeThrough(how === 'zip' ? new CompressionStream('gzip') : new DecompressionStream('gzip'));
   return new Uint8Array(await new Response(stream).arrayBuffer());
@@ -97,6 +126,7 @@ const SYNC_ERRORS = {
   401: 'Wrong username or password.',
   404: 'Wrong username or password.',
   409: 'That username is taken. Pick another one.',
+  recovery: 'Wrong username or recovery code.',
   429: 'Too many tries. Wait 15 minutes and try again.',
   413: 'Your log is too big to sync.',
   500: 'The account service had a problem. Your workouts are safe on this device. Try again later.'
@@ -214,6 +244,8 @@ function syncNow() {
   syncRunning = runSync(acct).then(r => { setSyncState({ ok: true, at: Date.now(), changed: r.changed }); return r; }, e => {
     setSyncState({ ok: false, error: syncErrorText(e), code: e.code });
     // the account was deleted, or its password changed, on another device: stop syncing here
+    // (unless the password was just changed on this device while this sync was running)
+    if ((e.code === 404 || e.code === 401) && (account() || {}).auth !== acct.auth) { scheduleSync(300); return null; }
     if (e.code === 404 || e.code === 401) {
       setAccount(null); trackLoaded(data);
       setSyncState({ ok: false, signedOut: true, error: e.code === 404
@@ -230,6 +262,7 @@ async function runSync(acct) {
   for (let attempt = 0; attempt < 4; attempt++) {
     // ask first whether the account changed since this device's last sync; download only if it did
     const pulled = await callApi('pull', { id: acct.id, auth: acct.auth, have: full ? -1 : acct.version });
+    noteRecovery(pulled.hasRecovery);
     if (pulled.same) {
       if (!(account() || {}).dirtyAt) { saveAccountVersion(pulled.version, startedAt); return { changed }; }
       try {
@@ -262,6 +295,7 @@ function writeLog(d) {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(compactData(d))); } catch (e) { saveData(d); }
   trackLoaded(d);
 }
+function noteRecovery(has) { const a = account(); if (a && typeof has === 'boolean' && a.hasRecovery !== has) { a.hasRecovery = has; setAccount(a); } }
 /* the account now matches this device as of startedAt; a save after that still needs sending */
 function saveAccountVersion(v, startedAt) {
   const a = account(); if (!a) return;
@@ -277,30 +311,58 @@ function setSyncState(s) { syncState = s; syncListeners.forEach(f => { try { f(s
 function onSync(f) { syncListeners.push(f); }
 
 /* ---------- signing in and out ---------- */
+/* -> the recovery code, to show once */
 async function createAccount(user, password) {
   const k = await accountKeys(user, password);
-  await callApi('create', { id: k.id, auth: k.auth });
-  setAccount({ user: k.user, id: k.id, auth: k.auth, key: k.key, version: 0, syncedAt: 0 });
+  const key = toB64(crypto.getRandomValues(new Uint8Array(32)));   // the account's own key
+  const code = newRecoveryCode(), r = await recoveryKeys(k.user, code);
+  await callApi('create', { id: k.id, auth: k.auth, wrapP: await lockKey(key, k.key), recAuth: r.auth, wrapR: await lockKey(key, r.key) });
+  setAccount({ user: k.user, id: k.id, auth: k.auth, key, version: 0, syncedAt: 0, hasRecovery: true });
   trackLoaded(data);
-  return syncNow();
+  await syncNow();
+  return code;
 }
 async function signIn(user, password) {
   const k = await accountKeys(user, password);
   const pulled = await callApi('pull', { id: k.id, auth: k.auth });   // checks the password
-  if (pulled.log) await unseal(pulled.log, k.key);                      // and that it opens the log
-  setAccount({ user: k.user, id: k.id, auth: k.auth, key: k.key, version: 0, syncedAt: 0 });
+  const key = pulled.wrapP ? await unlockKey(pulled.wrapP, k.key) : k.key;
+  if (pulled.log) await unseal(pulled.log, key);                       // and that it opens the log
+  setAccount({ user: k.user, id: k.id, auth: k.auth, key, version: 0, syncedAt: 0, hasRecovery: !!pulled.hasRecovery });
   trackLoaded(data);
   return syncNow();
 }
+/* oldPassword null: this device is signed in, so it can set a new password without the old one */
 async function changePassword(oldPassword, newPassword) {
   const a = account(); if (!a) return;
-  const old = await accountKeys(a.user, oldPassword);
-  if (old.auth !== a.auth) { const err = new Error('wrong'); err.code = 401; throw err; }
-  await syncNow();                                   // bring in other devices' changes first
+  if (oldPassword !== null) {
+    const old = await accountKeys(a.user, oldPassword);
+    if (old.auth !== a.auth) { const err = new Error('wrong'); err.code = 401; throw err; }
+  }
+  if (syncRunning) await syncRunning;   // let a sync that's running finish with the current password
   const next = await accountKeys(a.user, newPassword);
-  const out = await callApi('repass', { id: a.id, auth: a.auth, newAuth: next.auth, log: await seal(packData(pageData()), next.key) });
-  setAccount({ user: a.user, id: a.id, auth: next.auth, key: next.key, version: out.version, syncedAt: Date.now() });
-  trackLoaded(pageData());
+  await callApi('repass', { id: a.id, auth: a.auth, newAuth: next.auth, wrapP: await lockKey(a.key, next.key) });
+  setAccount(Object.assign(account() || a, { auth: next.auth }));
+}
+/* a new recovery code (the old one stops working) -> the code, to show once */
+async function makeRecoveryCode() {
+  const a = account(); if (!a) return null;
+  const code = newRecoveryCode(), r = await recoveryKeys(a.user, code);
+  await callApi('setrecovery', { id: a.id, auth: a.auth, recAuth: r.auth, wrapR: await lockKey(a.key, r.key) });
+  noteRecovery(true);
+  return code;
+}
+/* forgot the password: the recovery code unlocks the key here, and a new password locks it again */
+async function resetPassword(user, code, newPassword) {
+  const k0 = await accountKeys(user, newPassword), r = await recoveryKeys(user, code);
+  let got;
+  try { got = await callApi('recover', { id: k0.id, auth: r.auth }); }
+  catch (e) { if (e.code === 401 || e.code === 404) e.code = 'recovery'; throw e; }
+  let key;
+  try { key = await unlockKey(got.wrapR, r.key); } catch (e) { throw Object.assign(new Error('code'), { code: 'recovery' }); }
+  await callApi('reset', { id: k0.id, auth: r.auth, newAuth: k0.auth, wrapP: await lockKey(key, k0.key) });
+  setAccount({ user: k0.user, id: k0.id, auth: k0.auth, key, version: 0, syncedAt: 0, hasRecovery: true });
+  trackLoaded(data);
+  return syncNow();
 }
 function signOut() { setAccount(null); trackLoaded(data); setSyncState(null); }
 async function deleteAccount() {

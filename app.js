@@ -1722,7 +1722,7 @@ function initImport() {
 
   /* ---------- account (sync.js) ---------- */
   const acctSec = document.getElementById('account');
-  let acctMode = 'signin', acctMsg = '', acctBad = false;
+  let acctMode = 'signin', acctMsg = '', acctBad = false, acctCode = '';
   let serviceOk = false;
   function drawAccount() {
     if (!acctSec) return;
@@ -1730,24 +1730,52 @@ function initImport() {
     if (acctSec.hidden) return;
     const box = document.getElementById('accountBox'), a = account();
     const note = acctMsg ? msgHTML(esc(acctMsg), acctBad) : '';
+    if (acctCode) {
+      // a new recovery code, shown once
+      box.innerHTML = '<div class="reccard"><p class="acctline"><b>Your recovery code</b></p>' +
+        '<p class="reccode" id="recCode">' + esc(acctCode) + '</p>' +
+        '<p class="hint">Save it somewhere safe, like a screenshot or a note. If you forget your password, it\'s how you get back in. It won\'t be shown again.</p>' +
+        '<div class="actions"><button class="btn ghost" type="button" data-acct="copycode">Copy</button>' +
+        '<button class="btn" type="button" data-acct="savedcode">I saved it</button></div></div>';
+      return;
+    }
     if (a) {
       const st = syncState;
       const status = st && !st.ok ? st.error : st && st.at ? 'Synced ' + ago(st.at) + '.' : a.syncedAt ? 'Last synced ' + ago(a.syncedAt) + '.' : 'Syncing…';
-      if (acctMode === 'repass') {
+      if (acctMode === 'repass' || acctMode === 'repass-forgot') {
+        const forgot = acctMode === 'repass-forgot';
         box.innerHTML = '<form class="acctform" data-form="repass" novalidate><p class="acctline">Signed in as <b>' + esc(a.user) + '</b>.</p>' +
           '<input type="text" name="username" value="' + esc(a.user) + '" autocomplete="username" hidden>' +
-          '<div class="row"><label class="field">Current password <input name="password" type="password" autocomplete="current-password" maxlength="200" required></label>' +
+          '<div class="row">' + (forgot ? '' : '<label class="field">Current password <input name="password" type="password" autocomplete="current-password" maxlength="200" required></label>') +
           '<label class="field">New password <input name="password1" type="password" autocomplete="new-password" maxlength="200" required></label>' +
           '<label class="field">New password again <input name="password2" type="password" autocomplete="new-password" maxlength="200" required></label></div>' +
-          '<div class="actions"><button class="btn" type="submit">Change password</button><button class="btn ghost" type="button" data-acct="cancel">Cancel</button></div>' +
-          '<p class="hint">Your other devices will ask you to sign in again with the new password.</p>' + note + '</form>';
+          '<div class="actions"><button class="btn" type="submit">Change password</button><button class="btn ghost" type="button" data-acct="cancel">Cancel</button>' +
+          (forgot ? '' : '<button class="linkbtn" type="button" data-acct="forgotcurrent">Forgot it?</button>') + '</div>' +
+          '<p class="hint">' + (forgot ? 'This device is signed in, so it can set a new password without the old one. ' : '') +
+          'Your other devices will ask you to sign in again with the new password.</p>' + note + '</form>';
         return;
       }
       box.innerHTML = '<p class="acctline">Signed in as <b>' + esc(a.user) + '</b>. <span class="' + (st && !st.ok ? 'badtext' : 'muted') + '">' + esc(status) + '</span></p>' +
         '<div class="actions"><button class="btn ghost" type="button" data-acct="sync">Sync now</button>' +
         '<button class="btn ghost" type="button" data-acct="signout">Sign out</button>' +
         '<button class="btn ghost" type="button" data-acct="repass">Change password</button>' +
-        '<button class="btn danger" type="button" data-acct="delete">Delete account</button></div>' + note;
+        '<button class="btn danger" type="button" data-acct="delete">Delete account</button></div>' +
+        (a.hasRecovery === false
+          ? '<p class="hint recnudge">No recovery code yet. Make one so a forgotten password can\'t lock you out. <button class="linkbtn" type="button" data-acct="makecode">Make a recovery code</button></p>'
+          : '<p class="hint">Lost your recovery code? <button class="linkbtn" type="button" data-acct="makecode">Make a new one</button></p>') + note;
+      return;
+    }
+    if (acctMode === 'recover') {
+      box.innerHTML = '<form class="acctform" data-form="recover" novalidate>' +
+        '<div class="row">' +
+        '<label class="field">Username <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" required></label>' +
+        '<label class="field">Recovery code <input name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" required></label>' +
+        '</div><div class="row">' +
+        '<label class="field">New password <input name="password" type="password" autocomplete="new-password" maxlength="200" required></label>' +
+        '<label class="field">New password again <input name="password2" type="password" autocomplete="new-password" maxlength="200" required></label>' +
+        '</div>' +
+        '<div class="actions"><button class="btn" type="submit">Reset password</button><button class="btn ghost" type="button" data-acct="cancel">Cancel</button></div>' +
+        '<p class="hint">Use the recovery code you saved when you made the account. No code? If a device is still signed in, open Lift Log there and choose Change password, then Forgot it?</p>' + note + '</form>';
       return;
     }
     const create = acctMode === 'create';
@@ -1758,9 +1786,10 @@ function initImport() {
       (create ? '<label class="field">Password again <input name="password2" type="password" autocomplete="new-password" maxlength="200" required></label>' : '') +
       '</div>' +
       '<div class="actions"><button class="btn" type="submit">' + (create ? 'Create account' : 'Sign in') + '</button>' +
-      '<button class="btn ghost" type="button" data-acct="mode">' + (create ? 'I already have an account' : 'Create an account') + '</button></div>' +
+      '<button class="btn ghost" type="button" data-acct="mode">' + (create ? 'I already have an account' : 'Create an account') + '</button>' +
+      (create ? '' : '<button class="linkbtn" type="button" data-acct="forgot">Forgot password?</button>') + '</div>' +
       '<p class="hint">' + (create
-        ? 'No email needed. Your workouts are encrypted on this device, so only your password can open them. It can\'t be reset if you forget it, so keep it somewhere safe.'
+        ? 'No email needed. Your workouts are encrypted on this device, so only you can open them. Next you\'ll get a recovery code, in case you ever forget your password.'
         : 'Workouts already on this device are added to your account.') + '</p>' + note + '</form>';
   }
   function ago(t) {
@@ -1772,6 +1801,7 @@ function initImport() {
     return fmtDate(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'));
   }
   const acctNote = (text, bad) => { acctMsg = text; acctBad = !!bad; drawAccount(); };
+  let acctAfterCode = false;   // a new account: reload once its recovery code is saved, to show the merged workouts
   if (acctSec) {
     acctSec.addEventListener('submit', async e => {
       e.preventDefault();
@@ -1781,8 +1811,24 @@ function initImport() {
         if (f.password1.value !== f.password2.value) return acctNote('The two new passwords don\'t match.', true);
         const btn = f.querySelector('button[type="submit"]');
         btn.disabled = true; btn.textContent = 'Changing…';
-        try { await changePassword(f.password.value, f.password1.value); acctMode = 'signin'; acctNote('Password changed.'); }
+        try { await changePassword(f.password ? f.password.value : null, f.password1.value); acctMode = 'signin'; acctNote('Password changed.'); }
         catch (err) { acctNote(err.code === 401 ? 'That\'s not your current password.' : syncErrorText(err), true); }
+        return;
+      }
+      if (f.dataset.form === 'recover') {
+        const user = cleanUser(f.username.value);
+        if (!/^[a-z0-9._-]{3,32}$/.test(user)) return acctNote('Type your username.', true);
+        if (cleanCode(f.code.value).length !== 20) return acctNote('A recovery code has 20 letters and numbers. Check it and try again.', true);
+        if (f.password.value.length < 8) return acctNote('Use a new password of at least 8 characters.', true);
+        if (f.password.value !== f.password2.value) return acctNote('The two new passwords don\'t match.', true);
+        const typed = [...f.querySelectorAll('input')].map(i => [i.name, i.value]);
+        const btn = f.querySelector('button[type="submit"]');
+        btn.disabled = true; btn.textContent = 'Resetting…';
+        try { await resetPassword(user, f.code.value, f.password.value); location.reload(); }
+        catch (err) {
+          acctNote(syncErrorText(err), true);
+          typed.forEach(([n, v]) => { const i = acctSec.querySelector('input[name="' + n + '"]'); if (i) i.value = v; });
+        }
         return;
       }
       const user = cleanUser(f.username.value), pass = f.password.value, create = acctMode === 'create';
@@ -1792,7 +1838,8 @@ function initImport() {
       const btn = f.querySelector('button[type="submit"]');
       btn.disabled = true; btn.textContent = create ? 'Creating…' : 'Signing in…';
       try {
-        if (create) await createAccount(user, pass); else await signIn(user, pass);
+        if (create) { acctCode = await createAccount(user, pass); acctMsg = ''; acctAfterCode = true; drawAccount(); return; }
+        await signIn(user, pass);
         location.reload();   // show the merged workouts
       } catch (err) {
         const typed = [...f.querySelectorAll('input')].map(i => [i.name, i.value]);
@@ -1805,7 +1852,29 @@ function initImport() {
       const b = e.target.closest('[data-acct]'); if (!b) return;
       const act = b.dataset.acct;
       if (act === 'mode') { acctMode = acctMode === 'create' ? 'signin' : 'create'; acctMsg = ''; drawAccount(); acctSec.querySelector('input').focus(); return; }
-      if (act === 'repass' || act === 'cancel') { acctMode = act === 'repass' ? 'repass' : 'signin'; acctMsg = ''; drawAccount(); if (act === 'repass') acctSec.querySelector('input[type="password"]').focus(); return; }
+      if (act === 'repass' || act === 'cancel' || act === 'forgot' || act === 'forgotcurrent') {
+        acctMode = { repass: 'repass', cancel: 'signin', forgot: 'recover', forgotcurrent: 'repass-forgot' }[act]; acctMsg = ''; drawAccount();
+        if (act !== 'cancel') acctSec.querySelector('input:not([hidden])').focus();
+        return;
+      }
+      if (act === 'copycode') {
+        try { await navigator.clipboard.writeText(acctCode); b.textContent = 'Copied'; }
+        catch (err) { getSelection().selectAllChildren(document.getElementById('recCode')); b.textContent = 'Selected: copy it'; }
+        return;
+      }
+      if (act === 'savedcode') {
+        acctCode = '';
+        if (acctAfterCode) { location.reload(); return; }
+        acctNote('Recovery code saved.');
+        return;
+      }
+      if (act === 'makecode') {
+        if (account().hasRecovery !== false && !confirm('Make a new recovery code? The old one stops working.')) return;
+        b.disabled = true; b.textContent = 'Making…';
+        try { acctCode = await makeRecoveryCode(); acctMsg = ''; drawAccount(); }
+        catch (err) { acctNote(syncErrorText(err), true); }
+        return;
+      }
       if (act === 'sync') { b.disabled = true; b.textContent = 'Syncing…'; await syncNow(); acctMsg = ''; drawAccount(); return; }
       if (act === 'signout') {
         if (!confirm('Sign out on this device? Your workouts stay here; they just stop syncing.')) return;
@@ -1819,7 +1888,12 @@ function initImport() {
         catch (err) { acctNote(syncErrorText(err), true); }
       }
     });
-    onSync(st => { if (account()) { acctMsg = ''; drawAccount(); } else if (st && st.signedOut) acctNote(st.error, true); });
+    // a background sync refreshes the status line, but never redraws a form someone is typing in
+    onSync(st => {
+      if (acctCode) return;
+      if (account()) { if (acctMode === 'signin') drawAccount(); }
+      else if (st && st.signedOut) { acctMode = 'signin'; acctNote(st.error, true); }
+    });
     serviceOk = localStorage.getItem(SERVICE_KEY) === '1' && syncAvailable();
     drawAccount();
     serviceHere().then(yes => { if (yes !== serviceOk) { serviceOk = yes; drawAccount(); } });
@@ -1836,6 +1910,9 @@ const TIPS = [
   ['[data-acct="sync"]', 'Get changes from your other devices now (this also happens on its own)'],
   ['[data-acct="signout"]', 'Stop syncing on this device. Your workouts stay here.'],
   ['[data-acct="repass"]', 'Pick a new password. Your other devices will ask you to sign in again.'],
+  ['[data-acct="forgot"]', 'Set a new password with your recovery code'],
+  ['[data-acct="forgotcurrent"]', 'This device is signed in, so you can skip the old password'],
+  ['[data-acct="copycode"]', 'Copy the code, then paste it somewhere safe'],
   ['[data-acct="delete"]', 'Erase the account and its copy. The workouts on your devices stay.'],
   ['nav.menu a[href="log.html"]', 'Start a workout with today\'s targets filled in'],
   ['nav.menu a[href="calendar.html"]', 'Every gym day, colored by what you trained'],

@@ -1,18 +1,21 @@
 /* Lift Log on Cloudflare: serves the site's files, plus a small account service for sync.
 
-   Privacy: the browser encrypts a person's workouts with a key made from their password before
-   anything is sent (see sync.js). This service only ever sees
+   Privacy: the browser encrypts a person's workouts before anything is sent (see sync.js).
+   This service only ever sees
      - an account id: a hash of the username, not the username itself,
-     - a login code made from the password (stored here only as another hash),
-     - the encrypted log, which it can't read.
-   Nothing here can unlock or read a workout, and there is no password reset.
+     - a login code made from the password, and one made from the recovery code
+       (each stored here only as another hash),
+     - the account's key, locked twice: once with the password, once with the recovery code,
+     - the encrypted log.
+   Nothing here can unlock the key or read a workout. A forgotten password is fixed with the
+   recovery code, in the browser: it unlocks the key there and locks it again with a new password.
 
    Each account lives in its own Durable Object (a tiny private database). */
 import { DurableObject } from 'cloudflare:workers';
 
 const MAX_LOG = 8000000;       // characters of encrypted log, about 40+ years of workouts
 const CHUNK = 1000000;         // stored in pieces: one database row holds at most 2 MB
-const MAX_TRIES = 10;          // wrong passwords before a 15 minute pause
+const MAX_TRIES = 10;          // wrong passwords or recovery codes before a 15 minute pause
 const NEW_PER_DAY = 20;        // new accounts from one network per day
 
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), {
@@ -43,14 +46,20 @@ async function api(request, env, url) {
   let body;
   try { body = await request.json(); } catch (e) { return json({ error: 'bad request' }, 400); }
   const op = url.pathname.slice(5);
-  if (!['create', 'pull', 'push', 'repass', 'delete'].includes(op)) return json({ error: 'not found' }, 404);
+  if (!['create', 'pull', 'push', 'repass', 'delete', 'setrecovery', 'recover', 'reset'].includes(op)) return json({ error: 'not found' }, 404);
   const id = String(body.id || ''), auth = String(body.auth || '');
   if (!/^[0-9a-f]{64}$/.test(id) || !/^[A-Za-z0-9+/]{43}=$/.test(auth)) return json({ error: 'bad request' }, 400);
-  if (op === 'push' || op === 'repass') {
-    if (typeof body.log !== 'string' || body.log.length > MAX_LOG || !/^[A-Za-z0-9+/]*={0,2}$/.test(body.log)) return json({ error: 'bad log' }, 400);
-  }
+  const code = v => /^[A-Za-z0-9+/]{43}=$/.test(String(v || ''));
+  const lock = v => v === undefined || /^[A-Za-z0-9+/]{40,200}={0,2}$/.test(String(v));   // a locked key
+  const goodLog = v => typeof v === 'string' && v.length <= MAX_LOG && /^[A-Za-z0-9+/]*={0,2}$/.test(v);
+  if (op === 'push' && !goodLog(body.log)) return json({ error: 'bad log' }, 400);
   if (op === 'push' && !Number.isInteger(body.base)) return json({ error: 'bad request' }, 400);
-  if (op === 'repass' && !/^[A-Za-z0-9+/]{43}=$/.test(String(body.newAuth || ''))) return json({ error: 'bad request' }, 400);
+  // repass from older versions of the app sends the log again, locked with the new password
+  if (op === 'repass' && body.log !== undefined && !goodLog(body.log)) return json({ error: 'bad log' }, 400);
+  if ((op === 'repass' || op === 'reset') && !code(body.newAuth)) return json({ error: 'bad request' }, 400);
+  if (op === 'repass' && (body.log === undefined) === (body.wrapP === undefined)) return json({ error: 'bad request' }, 400);   // one or the other
+  if ((op === 'setrecovery' || (op === 'create' && body.recAuth !== undefined)) && !code(body.recAuth)) return json({ error: 'bad request' }, 400);
+  if (![body.wrapP, body.wrapR].every(lock) || (op === 'reset' && !body.wrapP) || (op === 'setrecovery' && !body.wrapR)) return json({ error: 'bad request' }, 400);
   if (op === 'create') {
     // a few new accounts per network per day; the network address is hashed, never stored as is
     const who = await sha256('liftlog-net:' + (request.headers.get('CF-Connecting-IP') || 'unknown'));
@@ -60,7 +69,7 @@ async function api(request, env, url) {
   }
   const account = env.ACCOUNTS.get(env.ACCOUNTS.idFromName('account:' + id));
   const have = Number.isInteger(body.have) ? body.have : -1;
-  const out = await account.handle(op, { auth, base: body.base, log: body.log, newAuth: body.newAuth, have });
+  const out = await account.handle(op, { auth, base: body.base, log: body.log, newAuth: body.newAuth, have, wrapP: body.wrapP, wrapR: body.wrapR, recAuth: body.recAuth });
   return json(out.body, out.status);
 }
 
@@ -83,15 +92,20 @@ export class Account extends DurableObject {
   }
   async alarm() { await this.ctx.storage.deleteAll(); }
 
-  async handle(op, { auth, base, log, newAuth, have }) {
-    const authHash = await sha256('liftlog-auth:' + auth);
-    const saved = this.get('auth');
+  async handle(op, { auth, base, log, newAuth, have, wrapP, wrapR, recAuth }) {
+    // recover and reset are signed with the recovery code; everything else with the password
+    const byRecovery = op === 'recover' || op === 'reset';
+    const authHash = await sha256((byRecovery ? 'liftlog-rec:' : 'liftlog-auth:') + auth);
     if (op === 'create') {
-      if (saved) return { status: 409, body: { error: 'taken' } };
+      if (this.get('auth')) return { status: 409, body: { error: 'taken' } };
       this.set('auth', authHash); this.set('version', 0); this.set('created', Date.now());
+      if (wrapP) this.set('wrapP', wrapP);
+      if (recAuth && wrapR) { this.set('recAuth', await sha256('liftlog-rec:' + recAuth)); this.set('wrapR', wrapR); }
       return { status: 200, body: { version: 0 } };
     }
-    if (!saved) return { status: 404, body: { error: 'no account' } };
+    if (!this.get('auth')) return { status: 404, body: { error: 'no account' } };
+    const saved = byRecovery ? this.get('recAuth') : this.get('auth');
+    if (!saved) return { status: 401, body: { error: 'no recovery code' } };
     const now = Date.now();
     if (+(this.get('pauseUntil') || 0) > now) return { status: 429, body: { error: 'too many tries' } };
     const a = new TextEncoder().encode(authHash), b = new TextEncoder().encode(saved);
@@ -104,10 +118,29 @@ export class Account extends DurableObject {
     if (this.get('tries') !== '0') this.set('tries', 0);
     const version = +(this.get('version') || 0);
 
+    const hasRecovery = !!this.get('recAuth');
     if (op === 'pull') {
-      if (have === version) return { status: 200, body: { version, same: true } };   // nothing new: skip the download
+      const extra = { hasRecovery, wrapP: this.get('wrapP') || undefined };
+      if (have === version) return { status: 200, body: Object.assign({ version, same: true }, extra) };   // nothing new: skip the download
       const rows = this.ready().exec('SELECT v FROM chunks ORDER BY n').toArray();
-      return { status: 200, body: { version, log: rows.length ? rows.map(r => r.v).join('') : null } };
+      return { status: 200, body: Object.assign({ version, log: rows.length ? rows.map(r => r.v).join('') : null }, extra) };
+    }
+    if (op === 'repass' && wrapP && log === undefined) {
+      // a new password: the key is locked again with it; the log and recovery code stay as they are
+      const newHash = await sha256('liftlog-auth:' + newAuth);
+      this.ctx.storage.transactionSync(() => { this.set('auth', newHash); this.set('wrapP', wrapP); this.set('updated', now); });
+      return { status: 200, body: { version } };
+    }
+    if (op === 'setrecovery') {
+      const recHash = await sha256('liftlog-rec:' + recAuth);
+      this.ctx.storage.transactionSync(() => { this.set('recAuth', recHash); this.set('wrapR', wrapR); });
+      return { status: 200, body: { version, hasRecovery: true } };
+    }
+    if (op === 'recover') return { status: 200, body: { wrapR: this.get('wrapR') } };
+    if (op === 'reset') {
+      const newHash = await sha256('liftlog-auth:' + newAuth);
+      this.ctx.storage.transactionSync(() => { this.set('auth', newHash); this.set('wrapP', wrapP); this.set('updated', now); });
+      return { status: 200, body: { version, hasRecovery } };
     }
     if (op === 'push' && base !== version) return { status: 409, body: { error: 'changed', version } };
     if (op === 'push' || op === 'repass') {
@@ -117,7 +150,12 @@ export class Account extends DurableObject {
         const sql = this.ready();
         sql.exec('DELETE FROM chunks');
         for (let i = 0; i * CHUNK < log.length; i++) sql.exec('INSERT INTO chunks (n, v) VALUES (?, ?)', i, log.slice(i * CHUNK, (i + 1) * CHUNK));
-        if (newHash) this.set('auth', newHash);
+        if (newHash) {
+          // an older version of the app changed the password by locking the whole log with it:
+          // the key is now the password itself, so the old locked copies no longer apply
+          this.set('auth', newHash);
+          this.ready().exec("DELETE FROM meta WHERE k IN ('wrapP', 'wrapR', 'recAuth')");
+        }
         this.set('version', version + 1); this.set('updated', now);
       });
       return { status: 200, body: { version: version + 1 } };
